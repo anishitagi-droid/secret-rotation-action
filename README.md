@@ -32,7 +32,14 @@ credential's owner — instead of stopping at "found a key."
 
 ## Setup
 
-1. `npm install && npm run build`.
+1. `npm install && npm run build`, then **commit `dist/index.js`**. GitHub Actions runs a JS
+   action by executing `node <main>` directly against whatever's checked out — it does not
+   run `npm install` or a build step for you first. `dist/index.js` is an esbuild bundle with
+   every dependency inlined (see `esbuild.config.mjs`); if it's missing, stale, or unbundled
+   (i.e. still `import`ing from `node_modules` instead of having everything inlined), the
+   action fails immediately with `File not found` or `Cannot find module` the moment anyone
+   actually uses it — CI's "Verify dist/ is committed and up to date" step exists specifically
+   to catch this before it reaches a consumer.
 2. Copy the `.example` files at the repo root and drop the `.example` suffix:
    `.secret-rotation.yml`, `.secret-owners.yml`, `.secretscanignore`.
 3. Copy `.github/workflows/secret-rotation.example.yml` to

@@ -6,26 +6,27 @@
   "private": true,
   "main": "dist/index.js",
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc --noEmit -p tsconfig.json && node esbuild.config.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "typecheck:tests": "tsc --noEmit -p tsconfig.tests.json",
     "test": "npm run typecheck:tests && vitest run"
   },
   "dependencies": {
-    "@octokit/rest": "^21.0.0",
     "@aws-sdk/client-iam": "^3.0.0",
     "@aws-sdk/client-secrets-manager": "^3.0.0",
     "@azure/identity": "^4.0.0",
+    "@octokit/rest": "^21.0.0",
     "google-auth-library": "^9.0.0",
     "js-yaml": "^4.0.0",
-    "zod": "^3.0.0",
-    "nodemailer": "^6.0.0"
+    "nodemailer": "^6.0.0",
+    "zod": "^3.0.0"
   },
   "devDependencies": {
-    "typescript": "^5.0.0",
-    "vitest": "^2.0.0",
-    "@types/node": "^22.0.0",
     "@types/js-yaml": "^4.0.0",
-    "@types/nodemailer": "^6.0.0"
+    "@types/node": "^22.0.0",
+    "@types/nodemailer": "^6.0.0",
+    "esbuild": "^0.28.1",
+    "typescript": "^5.0.0",
+    "vitest": "^2.0.0"
   }
 }

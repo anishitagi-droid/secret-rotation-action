@@ -1,4 +1,3 @@
 node_modules/
-dist/
 secret-rotation-audit.jsonl
 *.log
