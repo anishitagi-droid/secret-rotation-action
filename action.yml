@@ -1,0 +1,11 @@
+name: 'Rotation-Aware Secret Scanner'
+description: >-
+  Detects leaked cloud credentials introduced in a pull request's diff, rotates them via
+  provider IAM APIs where supported, opens a remediation PR, and emails the credential owner.
+author: 'your-org'
+branding:
+  icon: 'key'
+  color: 'red'
+runs:
+  using: 'node20'
+  main: 'dist/index.js'
