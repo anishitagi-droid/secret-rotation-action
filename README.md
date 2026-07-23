@@ -42,9 +42,12 @@ credential's owner — instead of stopping at "found a key."
    to catch this before it reaches a consumer.
 2. Copy the `.example` files at the repo root and drop the `.example` suffix:
    `.secret-rotation.yml`, `.secret-owners.yml`, `.secretscanignore`.
-3. Copy `.github/workflows/secret-rotation.example.yml` to
+3. Copy `examples/secret-rotation.workflow-example.yml.txt` to
    `.github/workflows/secret-rotation.yml` and fill in your role ARNs / workload identity
-   providers.
+   providers. (It deliberately doesn't live in `.github/workflows/` itself: any file in that
+   directory ending in `.yml`/`.yaml` is a real, active workflow to GitHub regardless of
+   "example" being in the name — this repo's own dogfood run tripped over exactly that, which
+   is why it isn't there.)
 4. Grant the identity the workflow assumes the IAM policy below, scoped to *only* the
    accounts/service accounts/app registrations you want this tool touching. Note this now
    includes Secrets Manager / Secret Manager / Key Vault write permissions, not just the IAM
