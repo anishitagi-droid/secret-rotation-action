@@ -162,6 +162,23 @@ export async function processMatch(
 
   const ownerEmail = await resolveOwnerEmail(octokit, ctx.owner, ctx.repo, match.file, config);
 
+  let notified = false;
+  let notificationError: string | undefined;
+  try {
+    await sendOwnerNotification(
+      { id, match, policy, validated, rotation, prUrl, ownerEmail, notified: false, detectedAt },
+      config,
+      ownerEmail,
+    );
+    notified = true;
+  } catch (error) {
+    // A failed send (bad SMTP config, transient mail server outage) must not take down
+    // processing of every other finding in this run, and must not silently vanish from the
+    // audit trail either — it's recorded as its own honest outcome below.
+    notificationError = (error as Error).message;
+    console.error(`Failed to email the owner for finding ${id}: ${notificationError}`);
+  }
+
   const finding: Finding = {
     id,
     match,
@@ -170,12 +187,18 @@ export async function processMatch(
     rotation,
     prUrl,
     ownerEmail,
-    notified: true,
+    notified,
+    notificationError,
     detectedAt,
   };
 
-  await sendOwnerNotification(finding, config, ownerEmail);
-  await appendAuditRecord(finding, auditLogPath);
+  try {
+    await appendAuditRecord(finding, auditLogPath);
+  } catch (error) {
+    // Same principle: one finding's disk-write failure shouldn't erase the audit trail for
+    // every finding that came after it in this run.
+    console.error(`Failed to write the audit record for finding ${id}: ${(error as Error).message}`);
+  }
 
   return finding;
 }
@@ -191,15 +214,30 @@ async function run(): Promise<void> {
   const adapters = buildAdapterRegistry(config);
 
   const diff = await fetchPullRequestDiff(octokit, ctx);
-  const matches = scan(diff, { allowlist });
+  const matches = scan(diff, { allowlist, ignorePaths: config.ignorePaths });
 
   if (matches.length === 0) {
     console.log('No secrets detected in this pull request.');
     return;
   }
 
+  let anyMatchFailed = false;
   for (const match of matches) {
-    await processMatch(octokit, ctx, config, adapters, match, AUDIT_LOG_PATH);
+    try {
+      await processMatch(octokit, ctx, config, adapters, match, AUDIT_LOG_PATH);
+    } catch (error) {
+      // processMatch already isolates the known failure points (notification, audit) from
+      // each other. This is the last line of defense: an unanticipated failure while
+      // handling one finding must not prevent every other finding in this diff from being
+      // detected, rotated, and recorded — that would be silently incomplete, which is worse
+      // than a partial run that's honest about which finding it couldn't finish.
+      anyMatchFailed = true;
+      console.error(`Failed to fully process a finding in ${match.file}:${match.line}:`, error);
+    }
+  }
+
+  if (anyMatchFailed) {
+    process.exitCode = 1;
   }
 }
 

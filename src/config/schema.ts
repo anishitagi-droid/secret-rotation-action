@@ -38,6 +38,18 @@ export const ConfigSchema = z.object({
   azureKeyVaultName: z.string().optional(),
 
   allowlistPath: z.string().default('.secretscanignore'),
+
+  /**
+   * File paths to skip scanning entirely, as glob patterns (single `*` wildcard, no `**`).
+   * Defaults cover generated/vendored output: a bundled dist/index.js in particular contains
+   * third-party SDK source with high-entropy, keyword-adjacent strings (test fixtures, hash
+   * constants, base64 blobs) that trip the contextual detectors on every commit that touches
+   * it, which would otherwise flood the configured owner with false-positive emails each time
+   * this action's own build artifact changes.
+   */
+  ignorePaths: z
+    .array(z.string())
+    .default(['dist/*', 'build/*', 'out/*', 'node_modules/*', '*.min.js', '*.bundle.js']),
 });
 
 export type Config = z.infer<typeof ConfigSchema>;

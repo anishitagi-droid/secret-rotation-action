@@ -72,4 +72,16 @@ describe('scan', () => {
     const matches = scan(diff, { allowlist: [] });
     expect(matches.some((m) => m.secretType === 'azure_client_secret')).toBe(true);
   });
+
+  it('skips files matching an ignorePaths glob entirely, even if they contain a clear signature match (regression test: bundled dist/index.js tripping false positives on vendored SDK code)', () => {
+    const diff = diffFor('dist/index.js', ['const key = "AKIA1234567890ABCDEF";']);
+    const matches = scan(diff, { allowlist: [], ignorePaths: ['dist/*'] });
+    expect(matches).toHaveLength(0);
+  });
+
+  it('still scans files that do not match any ignorePaths glob', () => {
+    const diff = diffFor('src/config.js', ['const key = "AKIA1234567890ABCDEF";']);
+    const matches = scan(diff, { allowlist: [], ignorePaths: ['dist/*'] });
+    expect(matches).toHaveLength(1);
+  });
 });

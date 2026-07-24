@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { load } from 'js-yaml';
 import type { Octokit } from '@octokit/rest';
 import type { Config } from '../config/schema.js';
+import { matchesGlob } from '../util/globMatch.js';
 
 interface CodeownersEntry {
   readonly pattern: string;
@@ -24,17 +25,6 @@ function parseCodeowners(content: string): CodeownersEntry[] {
     .filter((entry) => entry.pattern.length > 0);
 }
 
-/** Minimal CODEOWNERS-style glob matcher: '*' as a wildcard, directory-prefix patterns. */
-function matchesPattern(filePath: string, pattern: string): boolean {
-  const normalized = pattern.startsWith('/') ? pattern.slice(1) : pattern;
-  const regexSource = normalized
-    .split('*')
-    .map((segment) => segment.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
-    .join('.*');
-  const suffix = normalized.endsWith('/') ? '' : '(?:/.*)?';
-  return new RegExp(`^${regexSource}${suffix}$`).test(filePath);
-}
-
 async function resolveViaCodeowners(filePath: string): Promise<string[]> {
   // GitHub's own precedence order: .github/, then repo root, then docs/. If files exist in
   // more than one location, only the first one found is used — GitHub does not merge them.
@@ -42,7 +32,7 @@ async function resolveViaCodeowners(filePath: string): Promise<string[]> {
     try {
       const content = await readFile(location, 'utf8');
       const entries = parseCodeowners(content);
-      const matched = entries.filter((entry) => matchesPattern(filePath, entry.pattern));
+      const matched = entries.filter((entry) => matchesGlob(filePath, entry.pattern));
       // CODEOWNERS semantics: later matching rules override earlier ones.
       const winner = matched.at(-1);
       if (winner) return winner.owners.map((owner) => owner.replace(/^@/, ''));
@@ -60,7 +50,7 @@ async function resolveViaStaticMap(staticMapPath: string, filePath: string): Pro
     const parsed = load(content) as Record<string, string[]> | null;
     if (!parsed) return [];
     for (const [pattern, owners] of Object.entries(parsed)) {
-      if (matchesPattern(filePath, pattern)) return owners;
+      if (matchesGlob(filePath, pattern)) return owners;
     }
     return [];
   } catch (error) {

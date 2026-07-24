@@ -74251,7 +74251,16 @@ var ConfigSchema = external_exports.object({
    *  Required for Azure rotation to actually deliver a usable secret; without it, Azure
    *  findings will create a new App Registration credential but fail to deliver it anywhere. */
   azureKeyVaultName: external_exports.string().optional(),
-  allowlistPath: external_exports.string().default(".secretscanignore")
+  allowlistPath: external_exports.string().default(".secretscanignore"),
+  /**
+   * File paths to skip scanning entirely, as glob patterns (single `*` wildcard, no `**`).
+   * Defaults cover generated/vendored output: a bundled dist/index.js in particular contains
+   * third-party SDK source with high-entropy, keyword-adjacent strings (test fixtures, hash
+   * constants, base64 blobs) that trip the contextual detectors on every commit that touches
+   * it, which would otherwise flood the configured owner with false-positive emails each time
+   * this action's own build artifact changes.
+   */
+  ignorePaths: external_exports.array(external_exports.string()).default(["dist/*", "build/*", "out/*", "node_modules/*", "*.min.js", "*.bundle.js"])
 });
 
 // src/config/load.ts
@@ -74353,6 +74362,14 @@ var CONTEXT_KEYWORDS = {
 var AWS_SECRET_KEY_SHAPE = /\b[A-Za-z0-9/+]{40}\b/g;
 var AZURE_SECRET_SHAPE = /\b[A-Za-z0-9_~.-]{34,44}\b/g;
 
+// src/util/globMatch.ts
+function matchesGlob(filePath, pattern) {
+  const normalized = pattern.startsWith("/") ? pattern.slice(1) : pattern;
+  const regexSource = normalized.split("*").map((segment) => segment.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*");
+  const suffix = normalized.endsWith("/") ? "" : "(?:/.*)?";
+  return new RegExp(`^${regexSource}${suffix}$`).test(filePath);
+}
+
 // src/detection/scanner.ts
 function isAllowlisted(value, allowlist) {
   return allowlist.some((entry) => entry.length > 0 && value.includes(entry));
@@ -74444,7 +74461,10 @@ function scanContextual(addedLines, allowlist, contextWindowLines = 3) {
   return matches;
 }
 function scan(diff, options) {
-  const addedLines = parseAddedLines(diff);
+  const ignorePaths = options.ignorePaths ?? [];
+  const addedLines = parseAddedLines(diff).filter(
+    (line) => !ignorePaths.some((pattern) => matchesGlob(line.file, pattern))
+  );
   return [...scanSignatures(addedLines, options.allowlist), ...scanContextual(addedLines, options.allowlist)];
 }
 
@@ -74599,18 +74619,12 @@ function parseCodeowners(content) {
     return { pattern: pattern ?? "", owners };
   }).filter((entry) => entry.pattern.length > 0);
 }
-function matchesPattern(filePath, pattern) {
-  const normalized = pattern.startsWith("/") ? pattern.slice(1) : pattern;
-  const regexSource = normalized.split("*").map((segment) => segment.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*");
-  const suffix = normalized.endsWith("/") ? "" : "(?:/.*)?";
-  return new RegExp(`^${regexSource}${suffix}$`).test(filePath);
-}
 async function resolveViaCodeowners(filePath) {
   for (const location of [".github/CODEOWNERS", "CODEOWNERS", "docs/CODEOWNERS"]) {
     try {
       const content = await readFile3(location, "utf8");
       const entries = parseCodeowners(content);
-      const matched = entries.filter((entry) => matchesPattern(filePath, entry.pattern));
+      const matched = entries.filter((entry) => matchesGlob(filePath, entry.pattern));
       const winner = matched.at(-1);
       if (winner) return winner.owners.map((owner) => owner.replace(/^@/, ""));
       return [];
@@ -74626,7 +74640,7 @@ async function resolveViaStaticMap(staticMapPath, filePath) {
     const parsed = load(content);
     if (!parsed) return [];
     for (const [pattern, owners] of Object.entries(parsed)) {
-      if (matchesPattern(filePath, pattern)) return owners;
+      if (matchesGlob(filePath, pattern)) return owners;
     }
     return [];
   } catch (error2) {
@@ -90779,6 +90793,19 @@ async function processMatch(octokit, ctx, config, adapters, match, auditLogPath)
     prUrl = outcome.prUrl;
   }
   const ownerEmail = await resolveOwnerEmail(octokit, ctx.owner, ctx.repo, match.file, config);
+  let notified = false;
+  let notificationError;
+  try {
+    await sendOwnerNotification(
+      { id, match, policy, validated, rotation, prUrl, ownerEmail, notified: false, detectedAt },
+      config,
+      ownerEmail
+    );
+    notified = true;
+  } catch (error2) {
+    notificationError = error2.message;
+    console.error(`Failed to email the owner for finding ${id}: ${notificationError}`);
+  }
   const finding = {
     id,
     match,
@@ -90787,11 +90814,15 @@ async function processMatch(octokit, ctx, config, adapters, match, auditLogPath)
     rotation,
     prUrl,
     ownerEmail,
-    notified: true,
+    notified,
+    notificationError,
     detectedAt
   };
-  await sendOwnerNotification(finding, config, ownerEmail);
-  await appendAuditRecord(finding, auditLogPath);
+  try {
+    await appendAuditRecord(finding, auditLogPath);
+  } catch (error2) {
+    console.error(`Failed to write the audit record for finding ${id}: ${error2.message}`);
+  }
   return finding;
 }
 async function run() {
@@ -90803,13 +90834,22 @@ async function run() {
   const allowlist = await loadAllowlist(config.allowlistPath);
   const adapters = buildAdapterRegistry(config);
   const diff = await fetchPullRequestDiff(octokit, ctx);
-  const matches = scan(diff, { allowlist });
+  const matches = scan(diff, { allowlist, ignorePaths: config.ignorePaths });
   if (matches.length === 0) {
     console.log("No secrets detected in this pull request.");
     return;
   }
+  let anyMatchFailed = false;
   for (const match of matches) {
-    await processMatch(octokit, ctx, config, adapters, match, AUDIT_LOG_PATH);
+    try {
+      await processMatch(octokit, ctx, config, adapters, match, AUDIT_LOG_PATH);
+    } catch (error2) {
+      anyMatchFailed = true;
+      console.error(`Failed to fully process a finding in ${match.file}:${match.line}:`, error2);
+    }
+  }
+  if (anyMatchFailed) {
+    process.exitCode = 1;
   }
 }
 if (process.argv[1] === fileURLToPath2(import.meta.url)) {

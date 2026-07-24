@@ -3,10 +3,13 @@ import { parseAddedLines } from './diff.js';
 import { shannonEntropy } from './entropy.js';
 import { AWS_SECRET_KEY_SHAPE, AZURE_SECRET_SHAPE, CONTEXT_KEYWORDS, SIGNATURE_RULES } from './patterns.js';
 import type { DetectionMatch } from '../types.js';
+import { matchesGlob } from '../util/globMatch.js';
 
 export interface ScanOptions {
   /** Exact values or substrings from `.secretscanignore`; any match containing one is dropped. */
   readonly allowlist: readonly string[];
+  /** Glob patterns for file paths to skip scanning entirely (generated/vendored output). */
+  readonly ignorePaths?: readonly string[];
 }
 
 function isAllowlisted(value: string, allowlist: readonly string[]): boolean {
@@ -128,6 +131,9 @@ function scanContextual(
 
 /** Runs the full detection pipeline over a unified diff and returns every match found. */
 export function scan(diff: string, options: ScanOptions): DetectionMatch[] {
-  const addedLines = parseAddedLines(diff);
+  const ignorePaths = options.ignorePaths ?? [];
+  const addedLines = parseAddedLines(diff).filter(
+    (line) => !ignorePaths.some((pattern) => matchesGlob(line.file, pattern)),
+  );
   return [...scanSignatures(addedLines, options.allowlist), ...scanContextual(addedLines, options.allowlist)];
 }

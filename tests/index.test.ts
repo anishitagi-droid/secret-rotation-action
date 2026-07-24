@@ -242,4 +242,32 @@ describe('processMatch', () => {
     expect(finding.rotation).toBeUndefined();
     expect(finding.policy).toBe('detect-only');
   });
+
+  it('still writes the audit record, with notified:false and the error captured, when the email send fails (regression test)', async () => {
+    sendOwnerNotificationMock.mockRejectedValueOnce(new Error('getaddrinfo ENOTFOUND smtp.example.com'));
+    const callOrder: string[] = [];
+    const adapter = fakeAdapter({ validated: true }, callOrder);
+    const adapters = new Map([['aws', adapter]] as [string, RotationAdapter][]);
+
+    const finding = await processMatch(OCTOKIT, CTX, baseConfig(), adapters, MATCH, 'unused-audit-log-path.jsonl');
+
+    expect(finding.notified).toBe(false);
+    expect(finding.notificationError).toMatch(/ENOTFOUND smtp.example.com/);
+    // The rotation itself already succeeded before the notification step ran, and that must
+    // still be reflected and recorded even though the email failed afterward.
+    expect(finding.rotation?.rotated).toBe(true);
+    expect(appendAuditRecordMock).toHaveBeenCalledTimes(1);
+    expect(appendAuditRecordMock.mock.calls[0]?.[0]).toBe(finding);
+  });
+
+  it('does not throw when appendAuditRecord itself fails, so a disk-write error for one finding cannot appear to the caller as a crash', async () => {
+    appendAuditRecordMock.mockRejectedValueOnce(new Error('ENOSPC: no space left on device'));
+    const callOrder: string[] = [];
+    const adapter = fakeAdapter({ validated: true }, callOrder);
+    const adapters = new Map([['aws', adapter]] as [string, RotationAdapter][]);
+
+    const finding = await processMatch(OCTOKIT, CTX, baseConfig(), adapters, MATCH, 'unused-audit-log-path.jsonl');
+
+    expect(finding.notified).toBe(true);
+  });
 });

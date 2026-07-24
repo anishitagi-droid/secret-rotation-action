@@ -39,5 +39,6 @@ export interface Finding {
   readonly prUrl?: string;
   readonly ownerEmail?: string;
   readonly notified: boolean;
+  readonly notificationError?: string;
   readonly detectedAt: string;
 }
