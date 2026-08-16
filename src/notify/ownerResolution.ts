@@ -65,10 +65,29 @@ async function resolveViaGitBlame(octokit: Octokit, owner: string, repo: string,
   return email ? [email] : [];
 }
 
-/** GitHub's auto-generated noreply addresses only route through GitHub's own notification
- *  system; sending mail to them directly via SMTP will not reach the user. */
+/**
+ * GitHub's auto-generated noreply addresses only route through GitHub's own notification
+ * system; sending mail to them directly via SMTP will not reach the user.
+ *
+ * The stricter shape check beyond that exists because, of the three resolution strategies,
+ * git-blame is the one whose candidate is NOT repo-owner-controlled: it's whatever string
+ * the commit's author put in `git config user.email` before committing, which git never
+ * validates and GitHub does not require to match a verified address on the account. Anyone
+ * who can open a PR that introduces a leaked secret can also set that string to anything —
+ * including another address entirely, multiple comma-separated addresses, or control
+ * characters — and it flows directly into nodemailer's `to` field. A single-@,
+ * no-embedded-whitespace-or-control-character check is deliberately conservative (it will
+ * reject some cosmetically unusual but technically valid RFC 5322 addresses) because the
+ * cost of under-validating here is a leaked-secret notification going somewhere the PR
+ * author chose rather than the actual file owner, and this fallback only runs when
+ * CODEOWNERS and the static map (both repo-controlled) didn't already resolve an owner.
+ */
 function isDeliverableEmail(candidate: string): boolean {
-  return candidate.includes('@') && !candidate.toLowerCase().endsWith('users.noreply.github.com');
+  const trimmed = candidate.trim();
+  if (trimmed !== candidate) return false; // leading/trailing whitespace: not a bare address
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) return false;
+  if (/[\r\n\t\0]/.test(trimmed)) return false;
+  return !trimmed.toLowerCase().endsWith('users.noreply.github.com');
 }
 
 /**

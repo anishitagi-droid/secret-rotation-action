@@ -144,11 +144,342 @@ var require_fast_content_type_parse = __commonJS({
   }
 });
 
+// node_modules/nodemailer/lib/punycode/index.js
+var require_punycode = __commonJS({
+  "node_modules/nodemailer/lib/punycode/index.js"(exports, module) {
+    "use strict";
+    var maxInt = 2147483647;
+    var base = 36;
+    var tMin = 1;
+    var tMax = 26;
+    var skew = 38;
+    var damp = 700;
+    var initialBias = 72;
+    var initialN = 128;
+    var delimiter = "-";
+    var regexPunycode = /^xn--/;
+    var regexNonASCII = /[^\0-\x7F]/;
+    var regexSeparators = /[\x2E\u3002\uFF0E\uFF61]/g;
+    var errors = {
+      overflow: "Overflow: input needs wider integers to process",
+      "not-basic": "Illegal input >= 0x80 (not a basic code point)",
+      "invalid-input": "Invalid input"
+    };
+    var baseMinusTMin = base - tMin;
+    var floor = Math.floor;
+    var stringFromCharCode = String.fromCharCode;
+    function error2(type2) {
+      throw new RangeError(errors[type2]);
+    }
+    function map4(array, callback) {
+      const result = [];
+      let length = array.length;
+      while (length--) {
+        result[length] = callback(array[length]);
+      }
+      return result;
+    }
+    function mapDomain(domain, callback) {
+      const parts = domain.split("@");
+      let result = "";
+      if (parts.length > 1) {
+        result = parts[0] + "@";
+        domain = parts[1];
+      }
+      domain = domain.replace(regexSeparators, ".");
+      const labels = domain.split(".");
+      const encoded = map4(labels, callback).join(".");
+      return result + encoded;
+    }
+    function ucs2decode(string) {
+      const output = [];
+      let counter = 0;
+      const length = string.length;
+      while (counter < length) {
+        const value = string.charCodeAt(counter++);
+        if (value >= 55296 && value <= 56319 && counter < length) {
+          const extra = string.charCodeAt(counter++);
+          if ((extra & 64512) == 56320) {
+            output.push(((value & 1023) << 10) + (extra & 1023) + 65536);
+          } else {
+            output.push(value);
+            counter--;
+          }
+        } else {
+          output.push(value);
+        }
+      }
+      return output;
+    }
+    var ucs2encode = (codePoints) => String.fromCodePoint(...codePoints);
+    var basicToDigit = function(codePoint) {
+      if (codePoint >= 48 && codePoint < 58) {
+        return 26 + (codePoint - 48);
+      }
+      if (codePoint >= 65 && codePoint < 91) {
+        return codePoint - 65;
+      }
+      if (codePoint >= 97 && codePoint < 123) {
+        return codePoint - 97;
+      }
+      return base;
+    };
+    var digitToBasic = function(digit, flag) {
+      return digit + 22 + 75 * (digit < 26) - ((flag != 0) << 5);
+    };
+    var adapt = function(delta, numPoints, firstTime) {
+      let k5 = 0;
+      delta = firstTime ? floor(delta / damp) : delta >> 1;
+      delta += floor(delta / numPoints);
+      for (
+        ;
+        /* no initialization */
+        delta > baseMinusTMin * tMax >> 1;
+        k5 += base
+      ) {
+        delta = floor(delta / baseMinusTMin);
+      }
+      return floor(k5 + (baseMinusTMin + 1) * delta / (delta + skew));
+    };
+    var decode2 = function(input) {
+      const output = [];
+      const inputLength = input.length;
+      let i5 = 0;
+      let n3 = initialN;
+      let bias = initialBias;
+      let basic = input.lastIndexOf(delimiter);
+      if (basic < 0) {
+        basic = 0;
+      }
+      for (let j5 = 0; j5 < basic; ++j5) {
+        if (input.charCodeAt(j5) >= 128) {
+          error2("not-basic");
+        }
+        output.push(input.charCodeAt(j5));
+      }
+      for (let index = basic > 0 ? basic + 1 : 0; index < inputLength; ) {
+        const oldi = i5;
+        for (let w = 1, k5 = base; ; k5 += base) {
+          if (index >= inputLength) {
+            error2("invalid-input");
+          }
+          const digit = basicToDigit(input.charCodeAt(index++));
+          if (digit >= base) {
+            error2("invalid-input");
+          }
+          if (digit > floor((maxInt - i5) / w)) {
+            error2("overflow");
+          }
+          i5 += digit * w;
+          const t = k5 <= bias ? tMin : k5 >= bias + tMax ? tMax : k5 - bias;
+          if (digit < t) {
+            break;
+          }
+          const baseMinusT = base - t;
+          if (w > floor(maxInt / baseMinusT)) {
+            error2("overflow");
+          }
+          w *= baseMinusT;
+        }
+        const out = output.length + 1;
+        bias = adapt(i5 - oldi, out, oldi == 0);
+        if (floor(i5 / out) > maxInt - n3) {
+          error2("overflow");
+        }
+        n3 += floor(i5 / out);
+        i5 %= out;
+        output.splice(i5++, 0, n3);
+      }
+      return String.fromCodePoint(...output);
+    };
+    var encode2 = function(input) {
+      const output = [];
+      input = ucs2decode(input);
+      const inputLength = input.length;
+      let n3 = initialN;
+      let delta = 0;
+      let bias = initialBias;
+      for (const currentValue of input) {
+        if (currentValue < 128) {
+          output.push(stringFromCharCode(currentValue));
+        }
+      }
+      const basicLength = output.length;
+      let handledCPCount = basicLength;
+      if (basicLength) {
+        output.push(delimiter);
+      }
+      while (handledCPCount < inputLength) {
+        let m3 = maxInt;
+        for (const currentValue of input) {
+          if (currentValue >= n3 && currentValue < m3) {
+            m3 = currentValue;
+          }
+        }
+        const handledCPCountPlusOne = handledCPCount + 1;
+        if (m3 - n3 > floor((maxInt - delta) / handledCPCountPlusOne)) {
+          error2("overflow");
+        }
+        delta += (m3 - n3) * handledCPCountPlusOne;
+        n3 = m3;
+        for (const currentValue of input) {
+          if (currentValue < n3 && ++delta > maxInt) {
+            error2("overflow");
+          }
+          if (currentValue === n3) {
+            let q3 = delta;
+            for (let k5 = base; ; k5 += base) {
+              const t = k5 <= bias ? tMin : k5 >= bias + tMax ? tMax : k5 - bias;
+              if (q3 < t) {
+                break;
+              }
+              const qMinusT = q3 - t;
+              const baseMinusT = base - t;
+              output.push(stringFromCharCode(digitToBasic(t + qMinusT % baseMinusT, 0)));
+              q3 = floor(qMinusT / baseMinusT);
+            }
+            output.push(stringFromCharCode(digitToBasic(q3, 0)));
+            bias = adapt(delta, handledCPCountPlusOne, handledCPCount === basicLength);
+            delta = 0;
+            ++handledCPCount;
+          }
+        }
+        ++delta;
+        ++n3;
+      }
+      return output.join("");
+    };
+    var toUnicode = function(input) {
+      return mapDomain(input, function(string) {
+        return regexPunycode.test(string) ? decode2(string.slice(4).toLowerCase()) : string;
+      });
+    };
+    var toASCII = function(input) {
+      return mapDomain(input, function(string) {
+        return regexNonASCII.test(string) ? "xn--" + encode2(string) : string;
+      });
+    };
+    var punycode = {
+      /**
+       * A string representing the current Punycode.js version number.
+       * @memberOf punycode
+       * @type String
+       */
+      version: "2.3.1",
+      /**
+       * An object of methods to convert from JavaScript's internal character
+       * representation (UCS-2) to Unicode code points, and back.
+       * @see <https://mathiasbynens.be/notes/javascript-encoding>
+       * @memberOf punycode
+       * @type Object
+       */
+      ucs2: {
+        decode: ucs2decode,
+        encode: ucs2encode
+      },
+      decode: decode2,
+      encode: encode2,
+      toASCII,
+      toUnicode
+    };
+    module.exports = punycode;
+  }
+});
+
+// node_modules/nodemailer/lib/shared/url.js
+var require_url = __commonJS({
+  "node_modules/nodemailer/lib/shared/url.js"(exports, module) {
+    "use strict";
+    var urllib = __require("url");
+    var punycode = require_punycode();
+    var URLImpl = typeof URL !== "undefined" && URL || urllib.URL;
+    var SLASHLESS_AUTHORITY = /^([a-zA-Z][a-zA-Z0-9+.-]*:)(?!\/\/)(.+)$/;
+    function safeDecode(str2) {
+      try {
+        return decodeURIComponent(str2);
+      } catch (_err) {
+        return str2;
+      }
+    }
+    function normalizeHostname(raw) {
+      let hostname = raw || "";
+      if (!hostname) {
+        return "";
+      }
+      if (hostname.charAt(0) === "[" && hostname.charAt(hostname.length - 1) === "]") {
+        return hostname.slice(1, -1);
+      }
+      return punycode.toASCII(safeDecode(hostname));
+    }
+    module.exports.parse = (input, parseQueryString2) => {
+      input = input || "";
+      if (!URLImpl) {
+        return urllib.parse(input, parseQueryString2);
+      }
+      const slashless = SLASHLESS_AUTHORITY.exec(input);
+      const normalized = slashless ? slashless[1] + "//" + slashless[2] : input;
+      let u;
+      try {
+        u = new URLImpl(normalized);
+      } catch (_err) {
+        return urllib.parse(input, parseQueryString2);
+      }
+      const hostname = normalizeHostname(u.hostname);
+      const port = u.port || null;
+      const pathname = u.pathname || null;
+      const search = u.search || null;
+      let auth2 = null;
+      if (u.username || u.password) {
+        auth2 = safeDecode(u.username) + (u.password ? ":" + safeDecode(u.password) : "");
+      }
+      let query;
+      if (parseQueryString2) {
+        query = /* @__PURE__ */ Object.create(null);
+        u.searchParams.forEach((value, key) => {
+          if (Object.prototype.hasOwnProperty.call(query, key)) {
+            if (Array.isArray(query[key])) {
+              query[key].push(value);
+            } else {
+              query[key] = [query[key], value];
+            }
+          } else {
+            query[key] = value;
+          }
+        });
+      } else {
+        query = search ? search.slice(1) : null;
+      }
+      return {
+        protocol: u.protocol || null,
+        host: u.host || null,
+        hostname,
+        port,
+        pathname,
+        search,
+        path: (pathname || "") + (search || "") || null,
+        href: u.href,
+        auth: auth2,
+        query
+      };
+    };
+    module.exports.resolve = (from, to) => {
+      if (!URLImpl) {
+        return urllib.resolve(from, to);
+      }
+      try {
+        return new URLImpl(to, from).href;
+      } catch (_err) {
+        return urllib.resolve(from, to);
+      }
+    };
+  }
+});
+
 // node_modules/nodemailer/lib/fetch/cookies.js
 var require_cookies = __commonJS({
   "node_modules/nodemailer/lib/fetch/cookies.js"(exports, module) {
     "use strict";
-    var urllib = __require("url");
+    var urllib = require_url();
     var SESSION_TIMEOUT = 1800;
     var Cookies = class {
       constructor(options) {
@@ -162,8 +493,8 @@ var require_cookies = __commonJS({
        * @param {String} url Current URL
        */
       set(cookieStr, url) {
-        let urlparts = urllib.parse(url || "");
-        let cookie = this.parse(cookieStr);
+        const urlparts = urllib.parse(url || "");
+        const cookie = this.parse(cookieStr);
         let domain;
         if (cookie.domain) {
           domain = cookie.domain.replace(/^\./, "");
@@ -201,13 +532,11 @@ var require_cookies = __commonJS({
        * @returns {Array} An array of cookie objects
        */
       list(url) {
-        let result = [];
-        let i5;
-        let cookie;
-        for (i5 = this.cookies.length - 1; i5 >= 0; i5--) {
-          cookie = this.cookies[i5];
+        const result = [];
+        for (let i5 = this.cookies.length - 1; i5 >= 0; i5--) {
+          const cookie = this.cookies[i5];
           if (this.isExpired(cookie)) {
-            this.cookies.splice(i5, i5);
+            this.cookies.splice(i5, 1);
             continue;
           }
           if (this.match(cookie, url)) {
@@ -223,10 +552,10 @@ var require_cookies = __commonJS({
        * @returns {Object} Cookie object
        */
       parse(cookieStr) {
-        let cookie = {};
+        const cookie = {};
         (cookieStr || "").toString().split(";").forEach((cookiePart) => {
-          let valueParts = cookiePart.split("=");
-          let key = valueParts.shift().trim().toLowerCase();
+          const valueParts = cookiePart.split("=");
+          const key = valueParts.shift().trim().toLowerCase();
           let value = valueParts.join("=").trim();
           let domain;
           if (!key) {
@@ -275,11 +604,11 @@ var require_cookies = __commonJS({
        * @returns {Boolean} true if cookie is valid for specifiec URL
        */
       match(cookie, url) {
-        let urlparts = urllib.parse(url || "");
+        const urlparts = urllib.parse(url || "");
         if (urlparts.hostname !== cookie.domain && (cookie.domain.charAt(0) !== "." || ("." + urlparts.hostname).substr(-cookie.domain.length) !== cookie.domain)) {
           return false;
         }
-        let path3 = this.getPath(urlparts.pathname);
+        const path3 = this.getPath(urlparts.pathname);
         if (path3.substr(0, cookie.path.length) !== cookie.path) {
           return false;
         }
@@ -294,12 +623,10 @@ var require_cookies = __commonJS({
        * @param {Object} cookie Cookie value to be stored
        */
       add(cookie) {
-        let i5;
-        let len;
         if (!cookie || !cookie.name) {
           return false;
         }
-        for (i5 = 0, len = this.cookies.length; i5 < len; i5++) {
+        for (let i5 = 0, len = this.cookies.length; i5 < len; i5++) {
           if (this.compare(this.cookies[i5], cookie)) {
             if (this.isExpired(cookie)) {
               this.cookies.splice(i5, 1);
@@ -322,7 +649,7 @@ var require_cookies = __commonJS({
        * @returns {Boolean} True, if the cookies are the same
        */
       compare(a5, b5) {
-        return a5.name === b5.name && a5.path === b5.path && a5.domain === b5.domain && a5.secure === b5.secure && a5.httponly === a5.httponly;
+        return a5.name === b5.name && a5.path === b5.path && a5.domain === b5.domain && a5.secure === b5.secure && a5.httponly === b5.httponly;
       }
       /**
        * Checks if a cookie is expired
@@ -361,14 +688,18 @@ var require_package = __commonJS({
   "node_modules/nodemailer/package.json"(exports, module) {
     module.exports = {
       name: "nodemailer",
-      version: "6.10.1",
+      version: "9.0.5",
       description: "Easy as cake e-mail sending from your Node.js applications",
       main: "lib/nodemailer.js",
       scripts: {
-        test: "node --test --test-concurrency=1 test/**/*.test.js test/**/*-test.js",
-        "test:coverage": "c8 node --test --test-concurrency=1 test/**/*.test.js test/**/*-test.js",
+        test: "node --test --test-concurrency=1 $(find test \\( -name '*-test.js' -o -name '*.test.js' \\))",
+        "test:coverage": "c8 node --test --test-concurrency=1 $(find test \\( -name '*-test.js' -o -name '*.test.js' \\))",
+        format: 'prettier --write "**/*.{js,json,md}"',
+        "format:check": 'prettier --check "**/*.{js,json,md}"',
         lint: "eslint .",
-        update: "rm -rf node_modules/ package-lock.json && ncu -u && npm install"
+        "lint:fix": "eslint . --fix",
+        update: "rm -rf node_modules/ package-lock.json && ncu -u && npm install",
+        "test:syntax": 'docker run --rm -v "$PWD:/app:ro" -w /app node:6-alpine node test/syntax-compat.js'
       },
       repository: {
         type: "git",
@@ -384,24 +715,65 @@ var require_package = __commonJS({
       },
       homepage: "https://nodemailer.com/",
       devDependencies: {
-        "@aws-sdk/client-ses": "3.731.1",
+        "@aws-sdk/client-sesv2": "3.1104.0",
         bunyan: "1.8.15",
-        c8: "10.1.3",
-        eslint: "8.57.0",
-        "eslint-config-nodemailer": "1.2.0",
-        "eslint-config-prettier": "9.1.0",
+        c8: "12.0.0",
+        eslint: "10.8.0",
+        "eslint-config-prettier": "10.1.8",
+        globals: "17.9.0",
         libbase64: "1.3.0",
-        libmime: "5.3.6",
+        libmime: "5.4.1",
         libqp: "2.1.1",
-        "nodemailer-ntlm-auth": "1.0.4",
+        prettier: "3.9.6",
         proxy: "1.0.2",
         "proxy-test-server": "1.0.0",
-        "smtp-server": "3.13.6"
+        "smtp-server": "3.19.2"
       },
       engines: {
         node: ">=6.0.0"
       }
     };
+  }
+});
+
+// node_modules/nodemailer/lib/errors.js
+var require_errors = __commonJS({
+  "node_modules/nodemailer/lib/errors.js"(exports, module) {
+    "use strict";
+    var ERROR_CODES = {
+      // Connection errors
+      ECONNECTION: "Connection closed unexpectedly",
+      ETIMEDOUT: "Connection or operation timed out",
+      ESOCKET: "Socket-level error",
+      EDNS: "DNS resolution failed",
+      // TLS/Security errors
+      ETLS: "TLS handshake or STARTTLS failed",
+      EREQUIRETLS: "REQUIRETLS not supported by server (RFC 8689)",
+      // Protocol errors
+      EPROTOCOL: "Invalid SMTP server response",
+      EENVELOPE: "Invalid mail envelope (sender or recipients)",
+      EMESSAGE: "Message delivery error",
+      ESTREAM: "Stream processing error",
+      // Authentication errors
+      EAUTH: "Authentication failed",
+      ENOAUTH: "Authentication credentials not provided",
+      EOAUTH2: "OAuth2 token generation or refresh error",
+      // Resource errors
+      EMAXLIMIT: "Pool resource limit reached (max messages per connection)",
+      // Transport-specific errors
+      ESENDMAIL: "Sendmail command error",
+      ESES: "AWS SES transport error",
+      // Configuration and access errors
+      ECONFIG: "Invalid configuration",
+      EPROXY: "Proxy connection error",
+      EFILEACCESS: "File access rejected (disableFileAccess is set)",
+      EURLACCESS: "URL access rejected (disableUrlAccess is set)",
+      EFETCH: "HTTP fetch error"
+    };
+    module.exports = { ERROR_CODES };
+    for (const code of Object.keys(ERROR_CODES)) {
+      module.exports[code] = code;
+    }
   }
 });
 
@@ -411,12 +783,13 @@ var require_fetch = __commonJS({
     "use strict";
     var http3 = __require("http");
     var https2 = __require("https");
-    var urllib = __require("url");
+    var urllib = require_url();
     var zlib3 = __require("zlib");
-    var PassThrough2 = __require("stream").PassThrough;
+    var { PassThrough: PassThrough2 } = __require("stream");
     var Cookies = require_cookies();
     var packageData = require_package();
     var net = __require("net");
+    var errors = require_errors();
     var MAX_REDIRECTS = 5;
     module.exports = function(url, options) {
       return nmfetch(url, options);
@@ -434,14 +807,14 @@ var require_fetch = __commonJS({
         });
         options.cookie = false;
       }
-      let fetchRes = options.fetchRes;
-      let parsed = urllib.parse(url);
+      const fetchRes = options.fetchRes;
+      const parsed = urllib.parse(url);
       let method = (options.method || "").toString().trim().toUpperCase() || "GET";
       let finished = false;
       let cookies;
       let body;
-      let handler2 = parsed.protocol === "https:" ? https2 : http3;
-      let headers = {
+      const handler2 = parsed.protocol === "https:" ? https2 : http3;
+      const headers = {
         "accept-encoding": "gzip,deflate",
         "user-agent": "nodemailer/" + packageData.version
       };
@@ -469,7 +842,7 @@ var require_fetch = __commonJS({
               return;
             }
             finished = true;
-            err.type = "FETCH";
+            err.code = errors.EFETCH;
             err.sourceUrl = url;
             fetchRes.emit("error", err);
           });
@@ -480,7 +853,7 @@ var require_fetch = __commonJS({
             try {
               body = Buffer.from(
                 Object.keys(options.body).map((key) => {
-                  let value = options.body[key].toString().trim();
+                  const value = options.body[key].toString().trim();
                   return encodeURIComponent(key) + "=" + encodeURIComponent(value);
                 }).join("&")
               );
@@ -489,7 +862,7 @@ var require_fetch = __commonJS({
                 return;
               }
               finished = true;
-              E.type = "FETCH";
+              E.code = errors.EFETCH;
               E.sourceUrl = url;
               fetchRes.emit("error", E);
               return;
@@ -503,19 +876,20 @@ var require_fetch = __commonJS({
         method = (options.method || "").toString().trim().toUpperCase() || "POST";
       }
       let req;
-      let reqOptions = {
+      const reqOptions = {
         method,
         host: parsed.hostname,
         path: parsed.path,
         port: parsed.port ? parsed.port : parsed.protocol === "https:" ? 443 : 80,
         headers,
-        rejectUnauthorized: false,
+        // Validate TLS certificates by default. Callers that genuinely need to
+        // reach a self-signed/internal host opt out explicitly with
+        // options.tls = { rejectUnauthorized: false }.
+        rejectUnauthorized: true,
         agent: false
       };
       if (options.tls) {
-        Object.keys(options.tls).forEach((key) => {
-          reqOptions[key] = options.tls[key];
-        });
+        Object.assign(reqOptions, options.tls);
       }
       if (parsed.protocol === "https:" && parsed.hostname && parsed.hostname !== reqOptions.host && !net.isIP(parsed.hostname) && !reqOptions.servername) {
         reqOptions.servername = parsed.hostname;
@@ -525,7 +899,7 @@ var require_fetch = __commonJS({
       } catch (E) {
         finished = true;
         setImmediate(() => {
-          E.type = "FETCH";
+          E.code = errors.EFETCH;
           E.sourceUrl = url;
           fetchRes.emit("error", E);
         });
@@ -538,8 +912,8 @@ var require_fetch = __commonJS({
           }
           finished = true;
           req.abort();
-          let err = new Error("Request Timeout");
-          err.type = "FETCH";
+          const err = new Error("Request Timeout");
+          err.code = errors.EFETCH;
           err.sourceUrl = url;
           fetchRes.emit("error", err);
         });
@@ -549,7 +923,7 @@ var require_fetch = __commonJS({
           return;
         }
         finished = true;
-        err.type = "FETCH";
+        err.code = errors.EFETCH;
         err.sourceUrl = url;
         fetchRes.emit("error", err);
       });
@@ -573,8 +947,8 @@ var require_fetch = __commonJS({
           options.redirects++;
           if (options.redirects > options.maxRedirects) {
             finished = true;
-            let err = new Error("Maximum redirect count exceeded");
-            err.type = "FETCH";
+            const err = new Error("Maximum redirect count exceeded");
+            err.code = errors.EFETCH;
             err.sourceUrl = url;
             fetchRes.emit("error", err);
             req.abort();
@@ -582,14 +956,26 @@ var require_fetch = __commonJS({
           }
           options.method = "GET";
           options.body = false;
-          return nmfetch(urllib.resolve(url, res.headers.location), options);
+          const redirectUrl = urllib.resolve(url, res.headers.location);
+          const redirectParsed = urllib.parse(redirectUrl);
+          const crossHost = redirectParsed.hostname !== parsed.hostname;
+          const downgrade = parsed.protocol === "https:" && redirectParsed.protocol === "http:";
+          if (options.headers && (crossHost || downgrade)) {
+            const sensitive = ["authorization", "cookie", "proxy-authorization"];
+            Object.keys(options.headers).forEach((key) => {
+              if (sensitive.includes(key.toLowerCase())) {
+                delete options.headers[key];
+              }
+            });
+          }
+          return nmfetch(redirectUrl, options);
         }
         fetchRes.statusCode = res.statusCode;
         fetchRes.headers = res.headers;
         if (res.statusCode >= 300 && !options.allowErrorResponse) {
           finished = true;
-          let err = new Error("Invalid status code " + res.statusCode);
-          err.type = "FETCH";
+          const err = new Error("Invalid status code " + res.statusCode);
+          err.code = errors.EFETCH;
           err.sourceUrl = url;
           fetchRes.emit("error", err);
           req.abort();
@@ -600,7 +986,7 @@ var require_fetch = __commonJS({
             return;
           }
           finished = true;
-          err.type = "FETCH";
+          err.code = errors.EFETCH;
           err.sourceUrl = url;
           fetchRes.emit("error", err);
           req.abort();
@@ -612,7 +998,7 @@ var require_fetch = __commonJS({
               return;
             }
             finished = true;
-            err.type = "FETCH";
+            err.code = errors.EFETCH;
             err.sourceUrl = url;
             fetchRes.emit("error", err);
             req.abort();
@@ -626,12 +1012,11 @@ var require_fetch = __commonJS({
           try {
             if (typeof body.pipe === "function") {
               return body.pipe(req);
-            } else {
-              req.write(body);
             }
+            req.write(body);
           } catch (err) {
             finished = true;
-            err.type = "FETCH";
+            err.code = errors.EFETCH;
             err.sourceUrl = url;
             fetchRes.emit("error", err);
             return;
@@ -648,39 +1033,42 @@ var require_fetch = __commonJS({
 var require_shared = __commonJS({
   "node_modules/nodemailer/lib/shared/index.js"(exports, module) {
     "use strict";
-    var urllib = __require("url");
+    var urllib = require_url();
     var util3 = __require("util");
     var fs6 = __require("fs");
     var nmfetch = require_fetch();
+    var errors = require_errors();
     var dns = __require("dns");
     var net = __require("net");
     var os3 = __require("os");
     var DNS_TTL = 5 * 60 * 1e3;
+    var CACHE_CLEANUP_INTERVAL = 30 * 1e3;
+    var MAX_CACHE_SIZE = 1e3;
+    var lastCacheCleanup = 0;
+    module.exports._lastCacheCleanup = () => lastCacheCleanup;
+    module.exports._resetCacheCleanup = () => {
+      lastCacheCleanup = 0;
+    };
     var networkInterfaces;
     try {
       networkInterfaces = os3.networkInterfaces();
-    } catch (err) {
+    } catch (_err) {
     }
     module.exports.networkInterfaces = networkInterfaces;
     var isFamilySupported = (family, allowInternal) => {
-      let networkInterfaces2 = module.exports.networkInterfaces;
-      if (!networkInterfaces2) {
+      const ifaces = module.exports.networkInterfaces;
+      if (!ifaces) {
         return true;
       }
-      const familySupported = (
-        // crux that replaces Object.values(networkInterfaces) as Object.values is not supported in nodejs v6
-        Object.keys(networkInterfaces2).map((key) => networkInterfaces2[key]).reduce((acc, val) => acc.concat(val), []).filter((i5) => !i5.internal || allowInternal).filter((i5) => i5.family === "IPv" + family || i5.family === family).length > 0
-      );
-      return familySupported;
+      return Object.keys(ifaces).map((key) => ifaces[key]).reduce((acc, val) => acc.concat(val), []).filter((i5) => !i5.internal || allowInternal).some((i5) => i5.family === "IPv" + family || i5.family === family);
     };
-    var resolver = (family, hostname, options, callback) => {
+    var resolve = (family, hostname, options, callback) => {
       options = options || {};
-      const familySupported = isFamilySupported(family, options.allowInternalNetworkInterfaces);
-      if (!familySupported) {
+      if (!isFamilySupported(family, options.allowInternalNetworkInterfaces)) {
         return callback(null, []);
       }
-      const resolver2 = dns.Resolver ? new dns.Resolver(options) : dns;
-      resolver2["resolve" + family](hostname, (err, addresses) => {
+      const dnsResolver = dns.Resolver ? new dns.Resolver(options) : dns;
+      dnsResolver["resolve" + family](hostname, (err, addresses) => {
         if (err) {
           switch (err.code) {
             case dns.NODATA:
@@ -702,10 +1090,14 @@ var require_shared = __commonJS({
       if (!value) {
         return Object.assign({}, extra || {});
       }
+      const addresses = value.addresses || [];
+      const host = addresses.length > 0 ? addresses[Math.floor(Math.random() * addresses.length)] : null;
       return Object.assign(
         {
           servername: value.servername,
-          host: !value.addresses || !value.addresses.length ? null : value.addresses.length === 1 ? value.addresses[0] : value.addresses[Math.floor(Math.random() * value.addresses.length)]
+          host,
+          // Include all addresses for connection fallback support
+          _addresses: addresses
         },
         extra || {}
       );
@@ -716,7 +1108,7 @@ var require_shared = __commonJS({
         options.host = options.servername;
       }
       if (!options.host || net.isIP(options.host)) {
-        let value = {
+        const value = {
           addresses: [options.host],
           servername: options.servername || false
         };
@@ -730,7 +1122,21 @@ var require_shared = __commonJS({
       let cached;
       if (dnsCache.has(options.host)) {
         cached = dnsCache.get(options.host);
-        if (!cached.expires || cached.expires >= Date.now()) {
+        const now = Date.now();
+        if (now - lastCacheCleanup > CACHE_CLEANUP_INTERVAL) {
+          lastCacheCleanup = now;
+          for (const [host, entry] of dnsCache.entries()) {
+            if (entry.expires && entry.expires < now) {
+              dnsCache.delete(host);
+            }
+          }
+          if (dnsCache.size > MAX_CACHE_SIZE) {
+            const toDelete = Math.floor(MAX_CACHE_SIZE * 0.1);
+            const keys = Array.from(dnsCache.keys()).slice(0, toDelete);
+            keys.forEach((key) => dnsCache.delete(key));
+          }
+        }
+        if (!cached.expires || cached.expires >= now) {
           return callback(
             null,
             formatDNSValue(cached.value, {
@@ -739,51 +1145,26 @@ var require_shared = __commonJS({
           );
         }
       }
-      resolver(4, options.host, options, (err, addresses) => {
+      let ipv4Addresses = [];
+      let ipv6Addresses = [];
+      let ipv4Error = null;
+      let ipv6Error = null;
+      resolve(4, options.host, options, (err, addresses) => {
         if (err) {
-          if (cached) {
-            return callback(
-              null,
-              formatDNSValue(cached.value, {
-                cached: true,
-                error: err
-              })
-            );
-          }
-          return callback(err);
+          ipv4Error = err;
+        } else {
+          ipv4Addresses = addresses || [];
         }
-        if (addresses && addresses.length) {
-          let value = {
-            addresses,
-            servername: options.servername || options.host
-          };
-          dnsCache.set(options.host, {
-            value,
-            expires: Date.now() + (options.dnsTtl || DNS_TTL)
-          });
-          return callback(
-            null,
-            formatDNSValue(value, {
-              cached: false
-            })
-          );
-        }
-        resolver(6, options.host, options, (err2, addresses2) => {
+        resolve(6, options.host, options, (err2, addresses2) => {
           if (err2) {
-            if (cached) {
-              return callback(
-                null,
-                formatDNSValue(cached.value, {
-                  cached: true,
-                  error: err2
-                })
-              );
-            }
-            return callback(err2);
+            ipv6Error = err2;
+          } else {
+            ipv6Addresses = addresses2 || [];
           }
-          if (addresses2 && addresses2.length) {
-            let value = {
-              addresses: addresses2,
+          const allAddresses = ipv4Addresses.concat(ipv6Addresses);
+          if (allAddresses.length) {
+            const value = {
+              addresses: allAddresses,
               servername: options.servername || options.host
             };
             dnsCache.set(options.host, {
@@ -797,10 +1178,29 @@ var require_shared = __commonJS({
               })
             );
           }
+          if (ipv4Error && ipv6Error) {
+            if (cached) {
+              dnsCache.set(options.host, {
+                value: cached.value,
+                expires: Date.now() + (options.dnsTtl || DNS_TTL)
+              });
+              return callback(
+                null,
+                formatDNSValue(cached.value, {
+                  cached: true,
+                  error: ipv4Error
+                })
+              );
+            }
+          }
           try {
             dns.lookup(options.host, { all: true }, (err3, addresses3) => {
               if (err3) {
                 if (cached) {
+                  dnsCache.set(options.host, {
+                    value: cached.value,
+                    expires: Date.now() + (options.dnsTtl || DNS_TTL)
+                  });
                   return callback(
                     null,
                     formatDNSValue(cached.value, {
@@ -811,11 +1211,11 @@ var require_shared = __commonJS({
                 }
                 return callback(err3);
               }
-              let address = addresses3 ? addresses3.filter((addr) => isFamilySupported(addr.family)).map((addr) => addr.address).shift() : false;
-              if (addresses3 && addresses3.length && !address) {
+              const supportedAddresses = addresses3 ? addresses3.filter((addr) => isFamilySupported(addr.family)).map((addr) => addr.address) : [];
+              if (addresses3 && addresses3.length && !supportedAddresses.length) {
                 console.warn(`Failed to resolve IPv${addresses3[0].family} addresses with current network`);
               }
-              if (!address && cached) {
+              if (!supportedAddresses.length && cached) {
                 return callback(
                   null,
                   formatDNSValue(cached.value, {
@@ -823,8 +1223,8 @@ var require_shared = __commonJS({
                   })
                 );
               }
-              let value = {
-                addresses: address ? [address] : [options.host],
+              const value = {
+                addresses: supportedAddresses.length ? supportedAddresses : [options.host],
                 servername: options.servername || options.host
               };
               dnsCache.set(options.host, {
@@ -838,110 +1238,105 @@ var require_shared = __commonJS({
                 })
               );
             });
-          } catch (err3) {
+          } catch (lookupErr) {
             if (cached) {
+              dnsCache.set(options.host, {
+                value: cached.value,
+                expires: Date.now() + (options.dnsTtl || DNS_TTL)
+              });
               return callback(
                 null,
                 formatDNSValue(cached.value, {
                   cached: true,
-                  error: err3
+                  error: lookupErr
                 })
               );
             }
-            return callback(err3);
+            return callback(ipv4Error || ipv6Error || lookupErr);
           }
         });
       });
     };
     module.exports.parseConnectionUrl = (str2) => {
       str2 = str2 || "";
-      let options = {};
-      [urllib.parse(str2, true)].forEach((url) => {
-        let auth2;
-        switch (url.protocol) {
-          case "smtp:":
-            options.secure = false;
+      const options = {};
+      const url = urllib.parse(str2, true);
+      switch (url.protocol) {
+        case "smtp:":
+          options.secure = false;
+          break;
+        case "smtps:":
+          options.secure = true;
+          break;
+        case "direct:":
+          options.direct = true;
+          break;
+      }
+      if (!isNaN(url.port) && Number(url.port)) {
+        options.port = Number(url.port);
+      }
+      if (url.hostname) {
+        options.host = url.hostname;
+      }
+      if (url.auth) {
+        const auth2 = url.auth.split(":");
+        options.auth = {
+          user: auth2.shift(),
+          pass: auth2.join(":")
+        };
+      }
+      Object.keys(url.query || {}).forEach((key) => {
+        let obj = options;
+        let lKey = key;
+        let value = url.query[key];
+        if (!isNaN(value)) {
+          value = Number(value);
+        }
+        switch (value) {
+          case "true":
+            value = true;
             break;
-          case "smtps:":
-            options.secure = true;
-            break;
-          case "direct:":
-            options.direct = true;
+          case "false":
+            value = false;
             break;
         }
-        if (!isNaN(url.port) && Number(url.port)) {
-          options.port = Number(url.port);
+        if (key.indexOf("tls.") === 0) {
+          lKey = key.substr(4);
+          if (!options.tls) {
+            options.tls = {};
+          }
+          obj = options.tls;
+        } else if (key.indexOf(".") >= 0) {
+          return;
         }
-        if (url.hostname) {
-          options.host = url.hostname;
+        if (!(lKey in obj)) {
+          obj[lKey] = value;
         }
-        if (url.auth) {
-          auth2 = url.auth.split(":");
-          if (!options.auth) {
-            options.auth = {};
-          }
-          options.auth.user = auth2.shift();
-          options.auth.pass = auth2.join(":");
-        }
-        Object.keys(url.query || {}).forEach((key) => {
-          let obj = options;
-          let lKey = key;
-          let value = url.query[key];
-          if (!isNaN(value)) {
-            value = Number(value);
-          }
-          switch (value) {
-            case "true":
-              value = true;
-              break;
-            case "false":
-              value = false;
-              break;
-          }
-          if (key.indexOf("tls.") === 0) {
-            lKey = key.substr(4);
-            if (!options.tls) {
-              options.tls = {};
-            }
-            obj = options.tls;
-          } else if (key.indexOf(".") >= 0) {
-            return;
-          }
-          if (!(lKey in obj)) {
-            obj[lKey] = value;
-          }
-        });
       });
       return options;
     };
     module.exports._logFunc = (logger28, level, defaults, data2, message, ...args) => {
-      let entry = {};
-      Object.keys(defaults || {}).forEach((key) => {
-        if (key !== "level") {
-          entry[key] = defaults[key];
-        }
-      });
-      Object.keys(data2 || {}).forEach((key) => {
-        if (key !== "level") {
-          entry[key] = data2[key];
-        }
-      });
-      logger28[level](entry, message, ...args);
+      const entry = Object.assign({}, defaults || {}, data2 || {});
+      delete entry.level;
+      let logLevel = level;
+      if (typeof logger28[logLevel] !== "function") {
+        logLevel = ["info", "debug", "log", "trace", "warn", "error"].find((name3) => typeof logger28[name3] === "function");
+      }
+      if (logLevel) {
+        logger28[logLevel](entry, message, ...args);
+      }
     };
     module.exports.getLogger = (options, defaults) => {
       options = options || {};
-      let response = {};
-      let levels = ["trace", "debug", "info", "warn", "error", "fatal"];
+      const response = {};
+      const levels = ["trace", "debug", "info", "warn", "error", "fatal"];
       if (!options.logger) {
         levels.forEach((level) => {
           response[level] = () => false;
         });
         return response;
       }
-      let logger28 = options.logger;
-      if (options.logger === true) {
-        logger28 = createDefaultLogger(levels);
-      }
+      const logger28 = options.logger === true ? createDefaultLogger(levels) : options.logger;
       levels.forEach((level) => {
         response[level] = (data2, message, ...args) => {
           module.exports._logFunc(logger28, level, defaults, data2, message, ...args);
@@ -949,67 +1344,89 @@ var require_shared = __commonJS({
       });
       return response;
     };
-    module.exports.callbackPromise = (resolve, reject) => function() {
-      let args = Array.from(arguments);
-      let err = args.shift();
+    module.exports.callbackPromise = (resolve2, reject) => function() {
+      const args = Array.from(arguments);
+      const err = args.shift();
       if (err) {
         reject(err);
       } else {
-        resolve(...args);
+        resolve2(...args);
       }
     };
     module.exports.parseDataURI = (uri) => {
-      let input = uri;
-      let commaPos = input.indexOf(",");
-      if (!commaPos) {
-        return uri;
+      if (typeof uri !== "string") {
+        return null;
       }
-      let data2 = input.substring(commaPos + 1);
-      let metaStr = input.substring("data:".length, commaPos);
+      if (!uri.startsWith("data:")) {
+        return null;
+      }
+      const commaPos = uri.indexOf(",");
+      if (commaPos === -1) {
+        return null;
+      }
+      const data2 = uri.substring(commaPos + 1);
+      const metaStr = uri.substring("data:".length, commaPos);
       let encoding;
-      let metaEntries = metaStr.split(";");
-      let lastMetaEntry = metaEntries.length > 1 ? metaEntries[metaEntries.length - 1] : false;
-      if (lastMetaEntry && lastMetaEntry.indexOf("=") < 0) {
-        encoding = lastMetaEntry.toLowerCase();
-        metaEntries.pop();
-      }
-      let contentType = metaEntries.shift() || "application/octet-stream";
-      let params = {};
-      for (let entry of metaEntries) {
-        let sep3 = entry.indexOf("=");
-        if (sep3 >= 0) {
-          let key = entry.substring(0, sep3);
-          let value = entry.substring(sep3 + 1);
-          params[key] = value;
+      const metaEntries = metaStr.split(";");
+      if (metaEntries.length > 0) {
+        const lastEntry = metaEntries[metaEntries.length - 1].toLowerCase().trim();
+        if (["base64", "utf8", "utf-8"].includes(lastEntry) && lastEntry.indexOf("=") === -1) {
+          encoding = lastEntry;
+          metaEntries.pop();
         }
       }
-      switch (encoding) {
-        case "base64":
-          data2 = Buffer.from(data2, "base64");
-          break;
-        case "utf8":
-          data2 = Buffer.from(data2);
-          break;
-        default:
-          try {
-            data2 = Buffer.from(decodeURIComponent(data2));
-          } catch (err) {
-            data2 = Buffer.from(data2);
+      const contentType = metaEntries.length > 0 ? metaEntries.shift() : "application/octet-stream";
+      const params = {};
+      for (let i5 = 0; i5 < metaEntries.length; i5++) {
+        const entry = metaEntries[i5];
+        const sepPos = entry.indexOf("=");
+        if (sepPos > 0) {
+          const key = entry.substring(0, sepPos).trim();
+          const value = entry.substring(sepPos + 1).trim();
+          if (key) {
+            params[key] = value;
           }
-          data2 = Buffer.from(data2);
+        }
       }
-      return { data: data2, encoding, contentType, params };
+      let bufferData;
+      try {
+        if (encoding === "base64") {
+          bufferData = Buffer.from(data2, "base64");
+        } else {
+          try {
+            bufferData = Buffer.from(decodeURIComponent(data2));
+          } catch (_decodeError) {
+            bufferData = Buffer.from(data2);
+          }
+        }
+      } catch (_bufferError) {
+        bufferData = Buffer.alloc(0);
+      }
+      return {
+        data: bufferData,
+        encoding: encoding || null,
+        contentType: contentType || "application/octet-stream",
+        params
+      };
     };
-    module.exports.resolveContent = (data2, key, callback) => {
+    module.exports.resolveContent = (data2, key, options, callback) => {
+      if (!callback && typeof options === "function") {
+        callback = options;
+        options = false;
+      }
+      options = options || {};
       let promise;
       if (!callback) {
-        promise = new Promise((resolve, reject) => {
-          callback = module.exports.callbackPromise(resolve, reject);
+        promise = new Promise((resolve2, reject) => {
+          callback = module.exports.callbackPromise(resolve2, reject);
         });
       }
+      resolveContentValue(data2, key, options, callback);
+      return promise;
+    };
+    function resolveContentValue(data2, key, options, callback) {
       let content = data2 && data2[key] && data2[key].content || data2[key];
-      let contentStream;
-      let encoding = (typeof data2[key] === "object" && data2[key].encoding || "utf8").toString().toLowerCase().replace(/[-_\s]/g, "");
+      const encoding = (typeof data2[key] === "object" && data2[key].encoding || "utf8").toString().toLowerCase().replace(/[-_\s]/g, "");
       if (!content) {
         return callback(null, content);
       }
@@ -1027,15 +1444,25 @@ var require_shared = __commonJS({
             callback(null, value);
           });
         } else if (/^https?:\/\//i.test(content.path || content.href)) {
-          contentStream = nmfetch(content.path || content.href);
-          return resolveStream(contentStream, callback);
-        } else if (/^data:/i.test(content.path || content.href)) {
-          let parsedDataUri = module.exports.parseDataURI(content.path || content.href);
-          if (!parsedDataUri || !parsedDataUri.data) {
-            return callback(null, Buffer.from(0));
+          if (options.disableUrlAccess) {
+            return setImmediate(() => {
+              const err = new Error("Url access rejected for " + (content.path || content.href));
+              err.code = errors.EURLACCESS;
+              callback(err);
+            });
           }
-          return callback(null, parsedDataUri.data);
+          return resolveStream(nmfetch(content.path || content.href, { headers: content.httpHeaders, tls: content.tls }), callback);
+        } else if (/^data:/i.test(content.path || content.href)) {
+          const parsedDataUri = module.exports.parseDataURI(content.path || content.href);
+          return callback(null, parsedDataUri && parsedDataUri.data ? parsedDataUri.data : Buffer.alloc(0));
         } else if (content.path) {
+          if (options.disableFileAccess) {
+            return setImmediate(() => {
+              const err = new Error("File access rejected for " + content.path);
+              err.code = errors.EFILEACCESS;
+              callback(err);
+            });
+          }
           return resolveStream(fs6.createReadStream(content.path), callback);
         }
       }
@@ -1043,20 +1470,14 @@ var require_shared = __commonJS({
         content = Buffer.from(data2[key].content, encoding);
       }
       setImmediate(() => callback(null, content));
-      return promise;
-    };
+    }
     module.exports.assign = function() {
-      let args = Array.from(arguments);
-      let target = args.shift() || {};
+      const args = Array.from(arguments);
+      const target = args.shift() || {};
       args.forEach((source) => {
         Object.keys(source || {}).forEach((key) => {
           if (["tls", "auth"].includes(key) && source[key] && typeof source[key] === "object") {
-            if (!target[key]) {
-              target[key] = {};
-            }
-            Object.keys(source[key]).forEach((subKey) => {
-              target[key][subKey] = source[key][subKey];
-            });
+            target[key] = Object.assign(target[key] || {}, source[key]);
           } else {
             target[key] = source[key];
           }
@@ -1068,10 +1489,10 @@ var require_shared = __commonJS({
       if (!/[^\x21-\x2A\x2C-\x3C\x3E-\x7E]/.test(str2)) {
         return str2;
       }
-      let buf = Buffer.from(str2);
+      const buf = Buffer.from(str2);
       let result = "";
       for (let i5 = 0, len = buf.length; i5 < len; i5++) {
-        let c5 = buf[i5];
+        const c5 = buf[i5];
         if (c5 < 33 || c5 > 126 || c5 === 43 || c5 === 61) {
           result += "+" + (c5 < 16 ? "0" : "") + c5.toString(16).toUpperCase();
         } else {
@@ -1082,7 +1503,7 @@ var require_shared = __commonJS({
     };
     function resolveStream(stream, callback) {
       let responded = false;
-      let chunks = [];
+      const chunks = [];
       let chunklen = 0;
       stream.on("error", (err) => {
         if (responded) {
@@ -1113,13 +1534,8 @@ var require_shared = __commonJS({
       });
     }
     function createDefaultLogger(levels) {
-      let levelMaxLen = 0;
-      let levelNames = /* @__PURE__ */ new Map();
-      levels.forEach((level) => {
-        if (level.length > levelMaxLen) {
-          levelMaxLen = level.length;
-        }
-      });
+      const levelMaxLen = levels.reduce((max, level) => Math.max(max, level.length), 0);
+      const levelNames = /* @__PURE__ */ new Map();
       levels.forEach((level) => {
         let levelName = level.toUpperCase();
         if (levelName.length < levelMaxLen) {
@@ -1127,7 +1543,7 @@ var require_shared = __commonJS({
         }
         levelNames.set(level, levelName);
       });
-      let print = (level, entry, message, ...args) => {
+      const print = (level, entry, message, ...args) => {
         let prefix = "";
         if (entry) {
           if (entry.tnx === "server") {
@@ -1147,7 +1563,7 @@ var require_shared = __commonJS({
           console.log("[%s] %s %s", (/* @__PURE__ */ new Date()).toISOString().substr(0, 19).replace(/T/, " "), levelNames.get(level), prefix + line);
         });
       };
-      let logger28 = {};
+      const logger28 = {};
       levels.forEach((level) => {
         logger28[level] = print.bind(null, level);
       });
@@ -2258,7 +2674,10 @@ var require_mime_types = __commonJS({
       ["bdm", "application/vnd.syncml.dm+wbxml"],
       ["bed", "application/vnd.realvnc.bed"],
       ["bh2", "application/vnd.fujitsu.oasysprs"],
-      ["bin", ["application/octet-stream", "application/mac-binary", "application/macbinary", "application/x-macbinary", "application/x-binary"]],
+      [
+        "bin",
+        ["application/octet-stream", "application/mac-binary", "application/macbinary", "application/x-macbinary", "application/x-binary"]
+      ],
       ["bm", "image/bmp"],
       ["bmi", "application/vnd.bmi"],
       ["bmp", ["image/bmp", "image/x-windows-bmp"]],
@@ -2303,7 +2722,10 @@ var require_mime_types = __commonJS({
       ["cii", "application/vnd.anser-web-certificate-issue-initiation"],
       ["cil", "application/vnd.ms-artgalry"],
       ["cla", "application/vnd.claymore"],
-      ["class", ["application/octet-stream", "application/java", "application/java-byte-code", "application/java-vm", "application/x-java-class"]],
+      [
+        "class",
+        ["application/octet-stream", "application/java", "application/java-byte-code", "application/java-vm", "application/x-java-class"]
+      ],
       ["clkk", "application/vnd.crick.clicker.keyboard"],
       ["clkp", "application/vnd.crick.clicker.palette"],
       ["clkt", "application/vnd.crick.clicker.template"],
@@ -2908,7 +3330,10 @@ var require_mime_types = __commonJS({
       ["sbml", "application/sbml+xml"],
       ["sc", "application/vnd.ibm.secure-container"],
       ["scd", "application/x-msschedule"],
-      ["scm", ["application/vnd.lotus-screencam", "video/x-scm", "text/x-script.guile", "application/x-lotusscreencam", "text/x-script.scheme"]],
+      [
+        "scm",
+        ["application/vnd.lotus-screencam", "video/x-scm", "text/x-script.guile", "application/x-lotusscreencam", "text/x-script.scheme"]
+      ],
       ["scq", "application/scvp-cv-request"],
       ["scs", "application/scvp-cv-response"],
       ["sct", "text/scriptlet"],
@@ -3218,12 +3643,9 @@ var require_mime_types = __commonJS({
         if (!filename) {
           return defaultMimeType;
         }
-        let parsed = path3.parse(filename);
-        let extension = (parsed.ext.substr(1) || parsed.name || "").split("?").shift().trim().toLowerCase();
-        let value = defaultMimeType;
-        if (extensions.has(extension)) {
-          value = extensions.get(extension);
-        }
+        const parsed = path3.parse(filename);
+        const extension = (parsed.ext.substr(1) || parsed.name || "").split("?").shift().trim().toLowerCase();
+        const value = extensions.has(extension) ? extensions.get(extension) : defaultMimeType;
         if (Array.isArray(value)) {
           return value[0];
         }
@@ -3233,11 +3655,11 @@ var require_mime_types = __commonJS({
         if (!mimeType) {
           return defaultExtension;
         }
-        let parts = (mimeType || "").toLowerCase().trim().split("/");
-        let rootType = parts.shift().trim();
-        let subType = parts.join("/").trim();
+        const parts = mimeType.toLowerCase().trim().split("/");
+        const rootType = parts.shift().trim();
+        const subType = parts.join("/").trim();
         if (mimeTypes.has(rootType + "/" + subType)) {
-          let value = mimeTypes.get(rootType + "/" + subType);
+          const value = mimeTypes.get(rootType + "/" + subType);
           if (Array.isArray(value)) {
             return value[0];
           }
@@ -3254,253 +3676,11 @@ var require_mime_types = __commonJS({
   }
 });
 
-// node_modules/nodemailer/lib/punycode/index.js
-var require_punycode = __commonJS({
-  "node_modules/nodemailer/lib/punycode/index.js"(exports, module) {
-    "use strict";
-    var maxInt = 2147483647;
-    var base = 36;
-    var tMin = 1;
-    var tMax = 26;
-    var skew = 38;
-    var damp = 700;
-    var initialBias = 72;
-    var initialN = 128;
-    var delimiter = "-";
-    var regexPunycode = /^xn--/;
-    var regexNonASCII = /[^\0-\x7F]/;
-    var regexSeparators = /[\x2E\u3002\uFF0E\uFF61]/g;
-    var errors = {
-      overflow: "Overflow: input needs wider integers to process",
-      "not-basic": "Illegal input >= 0x80 (not a basic code point)",
-      "invalid-input": "Invalid input"
-    };
-    var baseMinusTMin = base - tMin;
-    var floor = Math.floor;
-    var stringFromCharCode = String.fromCharCode;
-    function error2(type2) {
-      throw new RangeError(errors[type2]);
-    }
-    function map4(array, callback) {
-      const result = [];
-      let length = array.length;
-      while (length--) {
-        result[length] = callback(array[length]);
-      }
-      return result;
-    }
-    function mapDomain(domain, callback) {
-      const parts = domain.split("@");
-      let result = "";
-      if (parts.length > 1) {
-        result = parts[0] + "@";
-        domain = parts[1];
-      }
-      domain = domain.replace(regexSeparators, ".");
-      const labels = domain.split(".");
-      const encoded = map4(labels, callback).join(".");
-      return result + encoded;
-    }
-    function ucs2decode(string) {
-      const output = [];
-      let counter = 0;
-      const length = string.length;
-      while (counter < length) {
-        const value = string.charCodeAt(counter++);
-        if (value >= 55296 && value <= 56319 && counter < length) {
-          const extra = string.charCodeAt(counter++);
-          if ((extra & 64512) == 56320) {
-            output.push(((value & 1023) << 10) + (extra & 1023) + 65536);
-          } else {
-            output.push(value);
-            counter--;
-          }
-        } else {
-          output.push(value);
-        }
-      }
-      return output;
-    }
-    var ucs2encode = (codePoints) => String.fromCodePoint(...codePoints);
-    var basicToDigit = function(codePoint) {
-      if (codePoint >= 48 && codePoint < 58) {
-        return 26 + (codePoint - 48);
-      }
-      if (codePoint >= 65 && codePoint < 91) {
-        return codePoint - 65;
-      }
-      if (codePoint >= 97 && codePoint < 123) {
-        return codePoint - 97;
-      }
-      return base;
-    };
-    var digitToBasic = function(digit, flag) {
-      return digit + 22 + 75 * (digit < 26) - ((flag != 0) << 5);
-    };
-    var adapt = function(delta, numPoints, firstTime) {
-      let k5 = 0;
-      delta = firstTime ? floor(delta / damp) : delta >> 1;
-      delta += floor(delta / numPoints);
-      for (
-        ;
-        /* no initialization */
-        delta > baseMinusTMin * tMax >> 1;
-        k5 += base
-      ) {
-        delta = floor(delta / baseMinusTMin);
-      }
-      return floor(k5 + (baseMinusTMin + 1) * delta / (delta + skew));
-    };
-    var decode2 = function(input) {
-      const output = [];
-      const inputLength = input.length;
-      let i5 = 0;
-      let n3 = initialN;
-      let bias = initialBias;
-      let basic = input.lastIndexOf(delimiter);
-      if (basic < 0) {
-        basic = 0;
-      }
-      for (let j5 = 0; j5 < basic; ++j5) {
-        if (input.charCodeAt(j5) >= 128) {
-          error2("not-basic");
-        }
-        output.push(input.charCodeAt(j5));
-      }
-      for (let index = basic > 0 ? basic + 1 : 0; index < inputLength; ) {
-        const oldi = i5;
-        for (let w = 1, k5 = base; ; k5 += base) {
-          if (index >= inputLength) {
-            error2("invalid-input");
-          }
-          const digit = basicToDigit(input.charCodeAt(index++));
-          if (digit >= base) {
-            error2("invalid-input");
-          }
-          if (digit > floor((maxInt - i5) / w)) {
-            error2("overflow");
-          }
-          i5 += digit * w;
-          const t = k5 <= bias ? tMin : k5 >= bias + tMax ? tMax : k5 - bias;
-          if (digit < t) {
-            break;
-          }
-          const baseMinusT = base - t;
-          if (w > floor(maxInt / baseMinusT)) {
-            error2("overflow");
-          }
-          w *= baseMinusT;
-        }
-        const out = output.length + 1;
-        bias = adapt(i5 - oldi, out, oldi == 0);
-        if (floor(i5 / out) > maxInt - n3) {
-          error2("overflow");
-        }
-        n3 += floor(i5 / out);
-        i5 %= out;
-        output.splice(i5++, 0, n3);
-      }
-      return String.fromCodePoint(...output);
-    };
-    var encode2 = function(input) {
-      const output = [];
-      input = ucs2decode(input);
-      const inputLength = input.length;
-      let n3 = initialN;
-      let delta = 0;
-      let bias = initialBias;
-      for (const currentValue of input) {
-        if (currentValue < 128) {
-          output.push(stringFromCharCode(currentValue));
-        }
-      }
-      const basicLength = output.length;
-      let handledCPCount = basicLength;
-      if (basicLength) {
-        output.push(delimiter);
-      }
-      while (handledCPCount < inputLength) {
-        let m3 = maxInt;
-        for (const currentValue of input) {
-          if (currentValue >= n3 && currentValue < m3) {
-            m3 = currentValue;
-          }
-        }
-        const handledCPCountPlusOne = handledCPCount + 1;
-        if (m3 - n3 > floor((maxInt - delta) / handledCPCountPlusOne)) {
-          error2("overflow");
-        }
-        delta += (m3 - n3) * handledCPCountPlusOne;
-        n3 = m3;
-        for (const currentValue of input) {
-          if (currentValue < n3 && ++delta > maxInt) {
-            error2("overflow");
-          }
-          if (currentValue === n3) {
-            let q3 = delta;
-            for (let k5 = base; ; k5 += base) {
-              const t = k5 <= bias ? tMin : k5 >= bias + tMax ? tMax : k5 - bias;
-              if (q3 < t) {
-                break;
-              }
-              const qMinusT = q3 - t;
-              const baseMinusT = base - t;
-              output.push(stringFromCharCode(digitToBasic(t + qMinusT % baseMinusT, 0)));
-              q3 = floor(qMinusT / baseMinusT);
-            }
-            output.push(stringFromCharCode(digitToBasic(q3, 0)));
-            bias = adapt(delta, handledCPCountPlusOne, handledCPCount === basicLength);
-            delta = 0;
-            ++handledCPCount;
-          }
-        }
-        ++delta;
-        ++n3;
-      }
-      return output.join("");
-    };
-    var toUnicode = function(input) {
-      return mapDomain(input, function(string) {
-        return regexPunycode.test(string) ? decode2(string.slice(4).toLowerCase()) : string;
-      });
-    };
-    var toASCII = function(input) {
-      return mapDomain(input, function(string) {
-        return regexNonASCII.test(string) ? "xn--" + encode2(string) : string;
-      });
-    };
-    var punycode = {
-      /**
-       * A string representing the current Punycode.js version number.
-       * @memberOf punycode
-       * @type String
-       */
-      version: "2.3.1",
-      /**
-       * An object of methods to convert from JavaScript's internal character
-       * representation (UCS-2) to Unicode code points, and back.
-       * @see <https://mathiasbynens.be/notes/javascript-encoding>
-       * @memberOf punycode
-       * @type Object
-       */
-      ucs2: {
-        decode: ucs2decode,
-        encode: ucs2encode
-      },
-      decode: decode2,
-      encode: encode2,
-      toASCII,
-      toUnicode
-    };
-    module.exports = punycode;
-  }
-});
-
 // node_modules/nodemailer/lib/base64/index.js
 var require_base64 = __commonJS({
   "node_modules/nodemailer/lib/base64/index.js"(exports, module) {
     "use strict";
-    var Transform2 = __require("stream").Transform;
+    var { Transform: Transform2 } = __require("stream");
     function encode2(buffer) {
       if (typeof buffer === "string") {
         buffer = Buffer.from(buffer, "utf-8");
@@ -3513,11 +3693,12 @@ var require_base64 = __commonJS({
       if (str2.length <= lineLength) {
         return str2;
       }
-      let result = [];
+      const result = [];
       let pos = 0;
-      let chunkLength = lineLength * 1024;
+      const chunkLength = lineLength * 1024;
+      const wrapRegex = new RegExp(".{" + lineLength + "}", "g");
       while (pos < str2.length) {
-        let wrappedLines = str2.substr(pos, chunkLength).replace(new RegExp(".{" + lineLength + "}", "g"), "$&\r\n").trim();
+        const wrappedLines = str2.substr(pos, chunkLength).replace(wrapRegex, "$&\r\n").trim();
         result.push(wrappedLines);
         pos += chunkLength;
       }
@@ -3556,15 +3737,15 @@ var require_base64 = __commonJS({
         let b64 = this._curLine + encode2(chunk);
         if (this.options.lineLength) {
           b64 = wrap(b64, this.options.lineLength);
-          let lastLF = b64.lastIndexOf("\n");
+          const lastLF = b64.lastIndexOf("\n");
           if (lastLF < 0) {
             this._curLine = b64;
             b64 = "";
           } else if (lastLF === b64.length - 1) {
             this._curLine = "";
           } else {
-            this._curLine = b64.substr(lastLF + 1);
-            b64 = b64.substr(0, lastLF + 1);
+            this._curLine = b64.substring(lastLF + 1);
+            b64 = b64.substring(0, lastLF + 1);
           }
         }
         if (b64) {
@@ -3580,7 +3761,7 @@ var require_base64 = __commonJS({
         if (this._curLine) {
           this._curLine = wrap(this._curLine, this.options.lineLength);
           this.outputBytes += this._curLine.length;
-          this.push(this._curLine, "ascii");
+          this.push(Buffer.from(this._curLine, "ascii"));
           this._curLine = "";
         }
         done();
@@ -3598,29 +3779,28 @@ var require_base64 = __commonJS({
 var require_qp = __commonJS({
   "node_modules/nodemailer/lib/qp/index.js"(exports, module) {
     "use strict";
-    var Transform2 = __require("stream").Transform;
+    var { Transform: Transform2 } = __require("stream");
+    var QP_RANGES = [
+      [9],
+      // <TAB>
+      [10],
+      // <LF>
+      [13],
+      // <CR>
+      [32, 60],
+      // <SP>!"#$%&'()*+,-./0123456789:;
+      [62, 126]
+      // >?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}
+    ];
     function encode2(buffer) {
       if (typeof buffer === "string") {
         buffer = Buffer.from(buffer, "utf-8");
       }
-      let ranges = [
-        // https://tools.ietf.org/html/rfc2045#section-6.7
-        [9],
-        // <TAB>
-        [10],
-        // <LF>
-        [13],
-        // <CR>
-        [32, 60],
-        // <SP>!"#$%&'()*+,-./0123456789:;
-        [62, 126]
-        // >?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}
-      ];
       let result = "";
       let ord;
       for (let i5 = 0, len = buffer.length; i5 < len; i5++) {
         ord = buffer[i5];
-        if (checkRanges(ord, ranges) && !((ord === 32 || ord === 9) && (i5 === len - 1 || buffer[i5 + 1] === 10 || buffer[i5 + 1] === 13))) {
+        if (checkRanges(ord, QP_RANGES) && !((ord === 32 || ord === 9) && (i5 === len - 1 || buffer[i5 + 1] === 10 || buffer[i5 + 1] === 13))) {
           result += String.fromCharCode(ord);
           continue;
         }
@@ -3635,9 +3815,9 @@ var require_qp = __commonJS({
         return str2;
       }
       let pos = 0;
-      let len = str2.length;
+      const len = str2.length;
       let match, code, line;
-      let lineMargin = Math.floor(lineLength / 3);
+      const lineMargin = Math.floor(lineLength / 3);
       let result = "";
       while (pos < len) {
         line = str2.substr(pos, lineLength);
@@ -3651,12 +3831,14 @@ var require_qp = __commonJS({
           result += line;
           pos += line.length;
           continue;
-        } else if (match = line.substr(-lineMargin).match(/\n.*?$/)) {
+        }
+        if (match = line.substr(-lineMargin).match(/\n.*?$/)) {
           line = line.substr(0, line.length - (match[0].length - 1));
           result += line;
           pos += line.length;
           continue;
-        } else if (line.length > lineLength - lineMargin && (match = line.substr(-lineMargin).match(/[ \t.,!?][^ \t.,!?]*$/))) {
+        }
+        if (line.length > lineLength - lineMargin && (match = line.substr(-lineMargin).match(/[ \t.,!?][^ \t.,!?]*$/))) {
           line = line.substr(0, line.length - (match[0].length - 1));
         } else if (line.match(/[=][\da-f]{0,2}$/i)) {
           if (match = line.match(/[=][\da-f]{0,1}$/i)) {
@@ -3690,13 +3872,14 @@ var require_qp = __commonJS({
     }
     function checkRanges(nr, ranges) {
       for (let i5 = ranges.length - 1; i5 >= 0; i5--) {
-        if (!ranges[i5].length) {
+        const range2 = ranges[i5];
+        if (!range2.length) {
           continue;
         }
-        if (ranges[i5].length === 1 && nr === ranges[i5][0]) {
+        if (range2.length === 1 && nr === range2[0]) {
           return true;
         }
-        if (ranges[i5].length === 2 && nr >= ranges[i5][0] && nr <= ranges[i5][1]) {
+        if (range2.length === 2 && nr >= range2[0] && nr <= range2[1]) {
           return true;
         }
       }
@@ -3767,16 +3950,30 @@ var require_mime_funcs = __commonJS({
       /**
        * Checks if a value is plaintext string (uses only printable 7bit chars)
        *
+       * When isParam is set the value is destined for a header parameter, so HT, CR and LF
+       * are not plaintext either: a header parameter has no way to carry them. HT is a valid
+       * fold point, so folding and unfolding a header would rewrite it as a space, and CR/LF
+       * cannot appear in a header value at all. DEL is neither a token character nor qtext,
+       * so it can not be carried bare or quoted. Such values have to go through the rfc2231
+       * parameter continuation encoding instead, the same way a quote already does.
+       *
        * @param {String} value String to be tested
+       * @param {Boolean} [isParam] Set to true if the value is a header parameter value
        * @returns {Boolean} true if it is a plaintext string
        */
       isPlainText(value, isParam) {
-        const re = isParam ? /[\x00-\x08\x0b\x0c\x0e-\x1f"\u0080-\uFFFF]/ : /[\x00-\x08\x0b\x0c\x0e-\x1f\u0080-\uFFFF]/;
-        if (typeof value !== "string" || re.test(value)) {
-          return false;
-        } else {
-          return true;
-        }
+        const re = isParam ? /[\x00-\x1f\x7f"\u0080-\uFFFF]/ : /[\x00-\x08\x0b\x0c\x0e-\x1f\u0080-\uFFFF]/;
+        return typeof value === "string" && !re.test(value);
+      },
+      /**
+       * Wraps a value into a quoted-string. Inside one a quote would end the string early
+       * and a backslash would escape whatever follows it, so both go out as quoted-pairs.
+       *
+       * @param {String} value String to be quoted
+       * @returns {String} The value as a quoted-string, quotes included
+       */
+      quoteString(value) {
+        return '"' + (value || "").toString().replace(/["\\]/g, "\\$&") + '"';
       },
       /**
        * Checks if a multi line string containes lines longer than the selected value.
@@ -3807,18 +4004,17 @@ var require_mime_funcs = __commonJS({
         mimeWordEncoding = (mimeWordEncoding || "Q").toString().toUpperCase().trim().charAt(0);
         maxLength = maxLength || 0;
         let encodedStr;
-        let toCharset = "UTF-8";
+        const toCharset = "UTF-8";
         if (maxLength && maxLength > 7 + toCharset.length) {
           maxLength -= 7 + toCharset.length;
         }
         if (mimeWordEncoding === "Q") {
           encodedStr = qp.encode(data2).replace(/[^a-z0-9!*+\-/=]/gi, (chr) => {
-            let ord = chr.charCodeAt(0).toString(16).toUpperCase();
+            const ord = chr.charCodeAt(0).toString(16).toUpperCase();
             if (chr === " ") {
               return "_";
-            } else {
-              return "=" + (ord.length === 1 ? "0" + ord : ord);
             }
+            return "=" + (ord.length === 1 ? "0" + ord : ord);
           });
         } else if (mimeWordEncoding === "B") {
           encodedStr = typeof data2 === "string" ? data2 : base64.encode(data2);
@@ -3828,11 +4024,11 @@ var require_mime_funcs = __commonJS({
           if (mimeWordEncoding === "Q") {
             encodedStr = this.splitMimeEncodedString(encodedStr, maxLength).join("?= =?" + toCharset + "?" + mimeWordEncoding + "?");
           } else {
-            let parts = [];
+            const parts = [];
             let lpart = "";
             for (let i5 = 0, len = encodedStr.length; i5 < len; i5++) {
               let chr = encodedStr.charAt(i5);
-              if (/[\ud83c\ud83d\ud83e]/.test(chr) && i5 < len - 1) {
+              if (/[\ud800-\udbff]/.test(chr) && /[\udc00-\udfff]/.test(encodedStr.charAt(i5 + 1))) {
                 chr += encodedStr.charAt(++i5);
               }
               if (Buffer.byteLength(lpart + chr) <= maxLength || i5 === 0) {
@@ -3867,24 +4063,22 @@ var require_mime_funcs = __commonJS({
        */
       encodeWords(value, mimeWordEncoding, maxLength, encodeAll) {
         maxLength = maxLength || 0;
-        let encodedValue;
-        let firstMatch = value.match(/(?:^|\s)([^\s]*["\u0080-\uFFFF])/);
+        const firstMatch = value.match(/(?:^|\s)([^\s]*["\u0080-\uFFFF])/);
         if (!firstMatch) {
           return value;
         }
         if (encodeAll) {
           return this.encodeWord(value, mimeWordEncoding, maxLength);
         }
-        let lastMatch = value.match(/(["\u0080-\uFFFF][^\s]*)[^"\u0080-\uFFFF]*$/);
+        const lastMatch = value.match(/(["\u0080-\uFFFF][^\s]*)[^"\u0080-\uFFFF]*$/);
         if (!lastMatch) {
           return value;
         }
-        let startIndex = firstMatch.index + (firstMatch[0].match(/[^\s]/) || {
+        const startIndex = firstMatch.index + (firstMatch[0].match(/[^\s]/) || {
           index: 0
         }).index;
-        let endIndex = lastMatch.index + (lastMatch[1] || "").length;
-        encodedValue = (startIndex ? value.substr(0, startIndex) : "") + this.encodeWord(value.substring(startIndex, endIndex), mimeWordEncoding || "Q", maxLength) + (endIndex < value.length ? value.substr(endIndex) : "");
-        return encodedValue;
+        const endIndex = lastMatch.index + (lastMatch[1] || "").length;
+        return (startIndex ? value.substr(0, startIndex) : "") + this.encodeWord(value.substring(startIndex, endIndex), mimeWordEncoding || "Q", maxLength) + (endIndex < value.length ? value.substr(endIndex) : "");
       },
       /**
        * Joins parsed header value together as 'value; param1=value1; param2=value2'
@@ -3894,24 +4088,26 @@ var require_mime_funcs = __commonJS({
        * @return {String} joined header value
        */
       buildHeaderValue(structured) {
-        let paramsArray = [];
-        Object.keys(structured.params || {}).forEach((param) => {
-          let value = structured.params[param];
-          if (!this.isPlainText(value, true) || value.length >= 75) {
-            this.buildHeaderParam(param, value, 50).forEach((encodedParam) => {
+        const paramsArray = [];
+        Object.keys(structured.params || {}).forEach((key) => {
+          const value2 = structured.params[key];
+          const param = key.replace(/[\x00-\x1f\x7f]/g, "");
+          if (!this.isPlainText(value2, true) || value2.length >= 75) {
+            this.buildHeaderParam(param, value2, 50).forEach((encodedParam) => {
               if (!/[\s"\\;:/=(),<>@[\]?]|^[-']|'$/.test(encodedParam.value) || encodedParam.key.substr(-1) === "*") {
                 paramsArray.push(encodedParam.key + "=" + encodedParam.value);
               } else {
                 paramsArray.push(encodedParam.key + "=" + JSON.stringify(encodedParam.value));
               }
             });
-          } else if (/[\s'"\\;:/=(),<>@[\]?]|^-/.test(value)) {
-            paramsArray.push(param + "=" + JSON.stringify(value));
+          } else if (/[\s'"\\;:/=(),<>@[\]?]|^-/.test(value2)) {
+            paramsArray.push(param + "=" + JSON.stringify(value2));
           } else {
-            paramsArray.push(param + "=" + value);
+            paramsArray.push(param + "=" + value2);
           }
         });
-        return structured.value + (paramsArray.length ? "; " + paramsArray.join("; ") : "");
+        const value = typeof structured.value === "string" ? structured.value.replace(/[\x00-\x1f\x7f]/g, "") : structured.value;
+        return value + (paramsArray.length ? "; " + paramsArray.join("; ") : "");
       },
       /**
        * Encodes a string or an Buffer to an UTF-8 Parameter Value Continuation encoding (rfc2231)
@@ -3929,10 +4125,9 @@ var require_mime_funcs = __commonJS({
        * @return {Array} A list of encoded keys and headers
        */
       buildHeaderParam(key, data2, maxLength) {
-        let list2 = [];
+        const list2 = [];
         let encodedStr = typeof data2 === "string" ? data2 : (data2 || "").toString();
-        let encodedStrArr;
-        let chr, ord;
+        let chr;
         let line;
         let startPos = 0;
         let i5, len;
@@ -3959,11 +4154,10 @@ var require_mime_funcs = __commonJS({
           }
         } else {
           if (/[\uD800-\uDBFF]/.test(encodedStr)) {
-            encodedStrArr = [];
+            const encodedStrArr = [];
             for (i5 = 0, len = encodedStr.length; i5 < len; i5++) {
               chr = encodedStr.charAt(i5);
-              ord = chr.charCodeAt(0);
-              if (ord >= 55296 && ord <= 56319 && i5 < len - 1) {
+              if (/[\ud800-\udbff]/.test(chr) && /[\udc00-\udfff]/.test(encodedStr.charAt(i5 + 1))) {
                 chr += encodedStr.charAt(i5 + 1);
                 encodedStrArr.push(chr);
                 i5++;
@@ -3989,7 +4183,7 @@ var require_mime_funcs = __commonJS({
                     encoded
                   });
                   line = "";
-                  startPos = i5 - 1;
+                  encoded = true;
                 } else {
                   encoded = true;
                   i5 = startPos;
@@ -4045,7 +4239,7 @@ var require_mime_funcs = __commonJS({
        * @return {Object} Header value as a parsed structure
        */
       parseHeaderValue(str2) {
-        let response = {
+        const response = {
           value: false,
           params: {}
         };
@@ -4124,12 +4318,11 @@ var require_mime_funcs = __commonJS({
             value2 = response.params[key2].values.map((val) => val || "").join("");
             if (response.params[key2].charset) {
               response.params[key2] = "=?" + response.params[key2].charset + "?Q?" + value2.replace(/[=?_\s]/g, (s2) => {
-                let c5 = s2.charCodeAt(0).toString(16);
+                const c5 = s2.charCodeAt(0).toString(16);
                 if (s2 === " ") {
                   return "_";
-                } else {
-                  return "%" + (c5.length < 2 ? "0" : "") + c5;
                 }
+                return "%" + (c5.length < 2 ? "0" : "") + c5;
               }).replace(/%/g, "=") + "?=";
             } else {
               response.params[key2] = value2;
@@ -4166,7 +4359,10 @@ var require_mime_funcs = __commonJS({
       foldLines(str2, lineLength, afterSpace) {
         str2 = (str2 || "").toString();
         lineLength = lineLength || 76;
-        let pos = 0, len = str2.length, result = "", line, match;
+        let pos = 0;
+        const len = str2.length;
+        let result = "";
+        let line, match;
         while (pos < len) {
           line = str2.substr(pos, lineLength);
           if (line.length < lineLength) {
@@ -4199,7 +4395,8 @@ var require_mime_funcs = __commonJS({
        * @return {Array} Split string
        */
       splitMimeEncodedString: (str2, maxlen) => {
-        let curLine, match, chr, done, lines = [];
+        const lines = [];
+        let curLine, match, chr, done;
         maxlen = Math.max(maxlen || 0, 12);
         while (str2.length) {
           curLine = str2.substr(0, maxlen);
@@ -4243,8 +4440,8 @@ var require_mime_funcs = __commonJS({
         str2 = (str2 || "").toString();
         try {
           str2 = encodeURIComponent(str2);
-        } catch (E) {
-          return str2.replace(/[^\x00-\x1F *'()<>@,;:\\"[\]?=\u007F-\uFFFF]+/g, "");
+        } catch (_E2) {
+          str2 = encodeURIComponent(Buffer.from(str2, "utf-8").toString("utf-8"));
         }
         return str2.replace(/[\x00-\x1F *'()<>@,;:\\"[\]?=\u007F-\uFFFF]/g, (chr) => this.encodeURICharComponent(chr));
       }
@@ -4256,36 +4453,54 @@ var require_mime_funcs = __commonJS({
 var require_addressparser = __commonJS({
   "node_modules/nodemailer/lib/addressparser/index.js"(exports, module) {
     "use strict";
-    function _handleAddress(tokens) {
+    function _quoteLocalPart(address) {
+      const lastAt = address.lastIndexOf("@");
+      if (lastAt < 0) {
+        return address;
+      }
+      const user = address.substr(0, lastAt);
+      if (/^[^\s"(),:;<>@[\\\]]+$/.test(user) || /^"(?:[^"\\]|\\[\s\S])*"$/.test(user)) {
+        return address;
+      }
+      return '"' + user.replace(/["\\]/g, "\\$&") + '"@' + address.substr(lastAt + 1);
+    }
+    function _handleAddress(tokens, depth) {
       let isGroup = false;
       let state4 = "text";
-      let address;
-      let addresses = [];
-      let data2 = {
+      const addresses = [];
+      const data2 = {
         address: [],
         comment: [],
         group: [],
-        text: []
+        text: [],
+        textWasQuoted: []
       };
-      let i5;
-      let len;
-      for (i5 = 0, len = tokens.length; i5 < len; i5++) {
-        let token = tokens[i5];
-        let prevToken = i5 ? tokens[i5 - 1] : null;
+      let insideQuotes = false;
+      for (let i5 = 0, len = tokens.length; i5 < len; i5++) {
+        const token = tokens[i5];
+        const prevToken = i5 ? tokens[i5 - 1] : null;
         if (token.type === "operator") {
           switch (token.value) {
             case "<":
               state4 = "address";
+              insideQuotes = false;
               break;
             case "(":
               state4 = "comment";
+              insideQuotes = false;
               break;
             case ":":
               state4 = "group";
               isGroup = true;
+              insideQuotes = false;
+              break;
+            case '"':
+              insideQuotes = !insideQuotes;
+              state4 = "text";
               break;
             default:
               state4 = "text";
+              insideQuotes = false;
               break;
           }
         } else if (token.value) {
@@ -4294,8 +4509,14 @@ var require_addressparser = __commonJS({
           }
           if (prevToken && prevToken.noBreak && data2[state4].length) {
             data2[state4][data2[state4].length - 1] += token.value;
+            if (state4 === "text" && insideQuotes) {
+              data2.textWasQuoted[data2.textWasQuoted.length - 1] = true;
+            }
           } else {
             data2[state4].push(token.value);
+            if (state4 === "text") {
+              data2.textWasQuoted.push(insideQuotes);
+            }
           }
         }
       }
@@ -4305,31 +4526,45 @@ var require_addressparser = __commonJS({
       }
       if (isGroup) {
         data2.text = data2.text.join(" ");
+        let groupMembers = [];
+        if (data2.group.length) {
+          const parsedGroup = addressparser(data2.group.join(","), { _depth: depth + 1 });
+          parsedGroup.forEach((member2) => {
+            if (member2.group) {
+              groupMembers = groupMembers.concat(member2.group);
+            } else {
+              groupMembers.push(member2);
+            }
+          });
+        }
         addresses.push({
-          name: data2.text || address && address.name,
-          group: data2.group.length ? addressparser(data2.group.join(",")) : []
+          name: data2.text || "",
+          group: groupMembers
         });
       } else {
         if (!data2.address.length && data2.text.length) {
-          for (i5 = data2.text.length - 1; i5 >= 0; i5--) {
-            if (data2.text[i5].match(/^[^@\s]+@[^@\s]+$/)) {
+          for (let i5 = data2.text.length - 1; i5 >= 0; i5--) {
+            if (!data2.textWasQuoted[i5] && /^[^@\s]+@[^@\s]+$/.test(data2.text[i5])) {
               data2.address = data2.text.splice(i5, 1);
+              data2.textWasQuoted.splice(i5, 1);
               break;
             }
           }
-          let _regexHandler = function(address2) {
-            if (!data2.address.length) {
-              data2.address = [address2.trim()];
-              return " ";
-            } else {
-              return address2;
-            }
-          };
           if (!data2.address.length) {
-            for (i5 = data2.text.length - 1; i5 >= 0; i5--) {
-              data2.text[i5] = data2.text[i5].replace(/\s*\b[^@\s]+@[^\s]+\b\s*/, _regexHandler).trim();
-              if (data2.address.length) {
-                break;
+            let extracted = false;
+            for (let i5 = data2.text.length - 1; i5 >= 0; i5--) {
+              if (!data2.textWasQuoted[i5]) {
+                data2.text[i5] = data2.text[i5].replace(/\s*\b[^@\s]+@[^\s]+\b\s*/, (match) => {
+                  if (!extracted) {
+                    data2.address = [match.trim()];
+                    extracted = true;
+                    return " ";
+                  }
+                  return match;
+                }).trim();
+                if (extracted) {
+                  break;
+                }
               }
             }
           }
@@ -4341,24 +4576,24 @@ var require_addressparser = __commonJS({
         if (data2.address.length > 1) {
           data2.text = data2.text.concat(data2.address.splice(1));
         }
+        const addressFromQuotedText = !data2.address.length && data2.textWasQuoted.some((wasQuoted) => wasQuoted);
         data2.text = data2.text.join(" ");
         data2.address = data2.address.join(" ");
-        if (!data2.address && isGroup) {
-          return [];
-        } else {
-          address = {
-            address: data2.address || data2.text || "",
-            name: data2.text || data2.address || ""
-          };
-          if (address.address === address.name) {
-            if ((address.address || "").match(/@/)) {
-              address.name = "";
-            } else {
-              address.address = "";
-            }
+        const address = {
+          address: data2.address || data2.text || "",
+          name: data2.text || data2.address || ""
+        };
+        if (address.address === address.name) {
+          if (/@/.test(address.address || "")) {
+            address.name = "";
+          } else {
+            address.address = "";
           }
-          addresses.push(address);
         }
+        if (addressFromQuotedText && address.address) {
+          address.address = _quoteLocalPart(address.address);
+        }
+        addresses.push(address);
       }
       return addresses;
     }
@@ -4369,6 +4604,7 @@ var require_addressparser = __commonJS({
         this.operatorExpecting = "";
         this.node = null;
         this.escaped = false;
+        this.inDomainLiteral = false;
         this.list = [];
         this.operators = {
           '"': '"',
@@ -4391,10 +4627,10 @@ var require_addressparser = __commonJS({
        * @return {Array} An array of operator|text tokens
        */
       tokenize() {
-        let list2 = [];
+        const list2 = [];
         for (let i5 = 0, len = this.str.length; i5 < len; i5++) {
-          let chr = this.str.charAt(i5);
-          let nextChr = i5 < len - 1 ? this.str.charAt(i5 + 1) : null;
+          const chr = this.str.charAt(i5);
+          const nextChr = i5 < len - 1 ? this.str.charAt(i5 + 1) : null;
           this.checkChar(chr, nextChr);
         }
         this.list.forEach((node) => {
@@ -4411,6 +4647,13 @@ var require_addressparser = __commonJS({
        * @param {String} chr Character from the address field
        */
       checkChar(chr, nextChr) {
+        if (!this.escaped && !this.operatorExpecting) {
+          if (!this.inDomainLiteral && chr === "[") {
+            this.inDomainLiteral = true;
+          } else if (this.inDomainLiteral && (chr === "]" || chr === "," || chr === ";")) {
+            this.inDomainLiteral = false;
+          }
+        }
         if (this.escaped) {
         } else if (chr === this.operatorExpecting) {
           this.node = {
@@ -4425,7 +4668,7 @@ var require_addressparser = __commonJS({
           this.operatorExpecting = "";
           this.escaped = false;
           return;
-        } else if (!this.operatorExpecting && chr in this.operators) {
+        } else if (!this.operatorExpecting && !this.inDomainLiteral && chr in this.operators) {
           this.node = {
             type: "operator",
             value: chr
@@ -4455,11 +4698,16 @@ var require_addressparser = __commonJS({
         this.escaped = false;
       }
     };
+    var MAX_NESTED_GROUP_DEPTH = 50;
     function addressparser(str2, options) {
       options = options || {};
-      let tokenizer = new Tokenizer(str2);
-      let tokens = tokenizer.tokenize();
-      let addresses = [];
+      const depth = options._depth || 0;
+      if (depth > MAX_NESTED_GROUP_DEPTH) {
+        return [];
+      }
+      const tokenizer = new Tokenizer(str2);
+      const tokens = tokenizer.tokenize();
+      const addresses = [];
       let address = [];
       let parsedAddresses = [];
       tokens.forEach((token) => {
@@ -4475,25 +4723,32 @@ var require_addressparser = __commonJS({
       if (address.length) {
         addresses.push(address);
       }
-      addresses.forEach((address2) => {
-        address2 = _handleAddress(address2);
-        if (address2.length) {
-          parsedAddresses = parsedAddresses.concat(address2);
+      addresses.forEach((addr) => {
+        const handled = _handleAddress(addr, depth);
+        if (handled.length) {
+          parsedAddresses = parsedAddresses.concat(handled);
         }
       });
+      for (let i5 = parsedAddresses.length - 2; i5 >= 0; i5--) {
+        const current = parsedAddresses[i5];
+        const next = parsedAddresses[i5 + 1];
+        if (current.address === "" && current.name && !current.group && next.address && next.name) {
+          next.name = current.name + ", " + next.name;
+          parsedAddresses.splice(i5, 1);
+        }
+      }
       if (options.flatten) {
-        let addresses2 = [];
-        let walkAddressList = (list2) => {
-          list2.forEach((address2) => {
-            if (address2.group) {
-              return walkAddressList(address2.group);
-            } else {
-              addresses2.push(address2);
+        const flatAddresses = [];
+        const walkAddressList = (list2) => {
+          list2.forEach((entry) => {
+            if (entry.group) {
+              return walkAddressList(entry.group);
             }
+            flatAddresses.push(entry);
           });
         };
         walkAddressList(parsedAddresses);
-        return addresses2;
+        return flatAddresses;
       }
       return parsedAddresses;
     }
@@ -4505,7 +4760,7 @@ var require_addressparser = __commonJS({
 var require_last_newline = __commonJS({
   "node_modules/nodemailer/lib/mime-node/last-newline.js"(exports, module) {
     "use strict";
-    var Transform2 = __require("stream").Transform;
+    var { Transform: Transform2 } = __require("stream");
     var LastNewline = class extends Transform2 {
       constructor() {
         super();
@@ -4538,12 +4793,10 @@ var require_last_newline = __commonJS({
 var require_le_windows = __commonJS({
   "node_modules/nodemailer/lib/mime-node/le-windows.js"(exports, module) {
     "use strict";
-    var stream = __require("stream");
-    var Transform2 = stream.Transform;
+    var { Transform: Transform2 } = __require("stream");
     var LeWindows = class extends Transform2 {
       constructor(options) {
         super(options);
-        this.options = options || {};
         this.lastByte = false;
       }
       /**
@@ -4582,12 +4835,10 @@ var require_le_windows = __commonJS({
 var require_le_unix = __commonJS({
   "node_modules/nodemailer/lib/mime-node/le-unix.js"(exports, module) {
     "use strict";
-    var stream = __require("stream");
-    var Transform2 = stream.Transform;
-    var LeWindows = class extends Transform2 {
+    var { Transform: Transform2 } = __require("stream");
+    var LeUnix = class extends Transform2 {
       constructor(options) {
         super(options);
-        this.options = options || {};
       }
       /**
        * Escapes dots
@@ -4611,7 +4862,7 @@ var require_le_unix = __commonJS({
         done();
       }
     };
-    module.exports = LeWindows;
+    module.exports = LeUnix;
   }
 });
 
@@ -4622,16 +4873,22 @@ var require_mime_node = __commonJS({
     var crypto8 = __require("crypto");
     var fs6 = __require("fs");
     var punycode = require_punycode();
-    var PassThrough2 = __require("stream").PassThrough;
+    var { PassThrough: PassThrough2 } = __require("stream");
     var shared = require_shared();
     var mimeFuncs = require_mime_funcs();
     var qp = require_qp();
     var base64 = require_base64();
     var addressparser = require_addressparser();
     var nmfetch = require_fetch();
+    var errors = require_errors();
     var LastNewline = require_last_newline();
     var LeWindows = require_le_windows();
     var LeUnix = require_le_unix();
+    var FORMATTED_HEADERS = ["From", "Sender", "To", "Cc", "Bcc", "Reply-To", "Date", "References"];
+    var ATEXT = "[A-Za-z0-9!#$%&'*+\\-/=?^_`{|}~\\x80-\\uFFFF]";
+    var DOT_ATOM = new RegExp("^" + ATEXT + "+(?:\\." + ATEXT + "+)*$");
+    var QUOTED_STRING = /^"(?:[^"\\]|\\[\s\S])*"$/;
+    var PLAIN_ADDRESS = /^[^\s"(),:;<>@[\\\]]+@[^\s"(),:;<>@[\\\]]+$/;
     var MimeNode = class _MimeNode {
       constructor(contentType, options) {
         this.nodeCounter = 0;
@@ -4641,7 +4898,7 @@ var require_mime_node = __commonJS({
         this.disableFileAccess = !!options.disableFileAccess;
         this.disableUrlAccess = !!options.disableUrlAccess;
         this.normalizeHeaderKey = options.normalizeHeaderKey;
-        this.date = /* @__PURE__ */ new Date();
+        this.date = options.parentNode ? null : /* @__PURE__ */ new Date();
         this.rootNode = options.rootNode || this;
         this.keepBcc = !!options.keepBcc;
         if (options.filename) {
@@ -4680,7 +4937,7 @@ var require_mime_node = __commonJS({
           options = contentType;
           contentType = void 0;
         }
-        let node = new _MimeNode(contentType, options);
+        const node = new _MimeNode(contentType, options);
         this.appendChild(node);
         return node;
       }
@@ -4750,7 +5007,7 @@ var require_mime_node = __commonJS({
        * @return {Object} current node
        */
       setHeader(key, value) {
-        let added = false, headerValue;
+        let added = false;
         if (!value && key && typeof key === "object") {
           if (key.key && "value" in key) {
             this.setHeader(key.key, key.value);
@@ -4766,7 +5023,7 @@ var require_mime_node = __commonJS({
           return this;
         }
         key = this._normalizeHeaderKey(key);
-        headerValue = {
+        const headerValue = {
           key,
           value
         };
@@ -4868,8 +5125,8 @@ var require_mime_node = __commonJS({
             callback = shared.callbackPromise(resolve, reject);
           });
         }
-        let stream = this.createReadStream();
-        let buf = [];
+        const stream = this.createReadStream();
+        const buf = [];
         let buflen = 0;
         let returned = false;
         stream.on("readable", () => {
@@ -4901,7 +5158,7 @@ var require_mime_node = __commonJS({
       }
       getTransferEncoding() {
         let transferEncoding = false;
-        let contentType = (this.getHeader("Content-Type") || "").toString().toLowerCase().trim();
+        const contentType = (this.getHeader("Content-Type") || "").toString().toLowerCase().trim();
         if (this.content) {
           transferEncoding = (this.getHeader("Content-Transfer-Encoding") || "").toString().toLowerCase().trim();
           if (!transferEncoding || !["base64", "quoted-printable"].includes(transferEncoding)) {
@@ -4926,8 +5183,8 @@ var require_mime_node = __commonJS({
        * @returns {String} Headers
        */
       buildHeaders() {
-        let transferEncoding = this.getTransferEncoding();
-        let headers = [];
+        const transferEncoding = this.getTransferEncoding();
+        const headers = [];
         if (transferEncoding) {
           this.setHeader("Content-Transfer-Encoding", transferEncoding);
         }
@@ -4943,7 +5200,7 @@ var require_mime_node = __commonJS({
             this.setHeader("MIME-Version", "1.0");
           }
           for (let i5 = this._headers.length - 2; i5 >= 0; i5--) {
-            let header = this._headers[i5];
+            const header = this._headers[i5];
             if (header.key === "Content-Type") {
               this._headers.splice(i5, 1);
               this._headers.push(header);
@@ -4955,8 +5212,8 @@ var require_mime_node = __commonJS({
           let value = header.value;
           let structured;
           let param;
-          let options = {};
-          let formattedHeaders = ["From", "Sender", "To", "Cc", "Bcc", "Reply-To", "Date", "References"];
+          const options = {};
+          const formattedHeaders = FORMATTED_HEADERS;
           if (value && typeof value === "object" && !formattedHeaders.includes(key)) {
             Object.keys(value).forEach((key2) => {
               if (key2 !== "value") {
@@ -4986,15 +5243,16 @@ var require_mime_node = __commonJS({
               break;
             case "Content-Type":
               structured = mimeFuncs.parseHeaderValue(value);
+              structured.value = (structured.value || "").toString().replace(/[\x00-\x1f\x7f]/g, "");
               this._handleContentType(structured);
               if (structured.value.match(/^text\/plain\b/) && typeof this.content === "string" && /[\u0080-\uFFFF]/.test(this.content)) {
                 structured.params.charset = "utf-8";
               }
               value = mimeFuncs.buildHeaderValue(structured);
               if (this.filename) {
-                param = this._encodeWords(this.filename);
+                param = /[\x00-\x1f\x7f]/.test(this.filename) ? mimeFuncs.encodeWord(this.filename, this._getTextEncoding(this.filename), 52) : this._encodeWords(this.filename);
                 if (param !== this.filename || /[\s'"\\;:/=(),<>@[\]?]|^-/.test(param)) {
-                  param = '"' + param + '"';
+                  param = JSON.stringify(param);
                 }
                 value += "; name=" + param;
               }
@@ -5010,9 +5268,10 @@ var require_mime_node = __commonJS({
             return;
           }
           if (typeof this.normalizeHeaderKey === "function") {
-            let normalized = this.normalizeHeaderKey(key, value);
-            if (normalized && typeof normalized === "string" && normalized.length) {
-              key = normalized;
+            const normalized = this.normalizeHeaderKey(key, value);
+            const cleaned = typeof normalized === "string" ? normalized.replace(/[\x00-\x1f\x7f]/g, "") : "";
+            if (cleaned) {
+              key = cleaned;
             }
           }
           headers.push(mimeFuncs.foldLines(key + ": " + value, 76));
@@ -5027,7 +5286,7 @@ var require_mime_node = __commonJS({
        */
       createReadStream(options) {
         options = options || {};
-        let stream = new PassThrough2(options);
+        const stream = new PassThrough2(options);
         let outputStream = stream;
         let transform;
         this.stream(stream, options, (err) => {
@@ -5083,25 +5342,25 @@ var require_mime_node = __commonJS({
         this._processFuncs.push(processFunc);
       }
       stream(outputStream, options, done) {
-        let transferEncoding = this.getTransferEncoding();
+        const transferEncoding = this.getTransferEncoding();
         let contentStream;
         let localStream;
         let returned = false;
-        let callback = (err) => {
+        const callback = (err) => {
           if (returned) {
             return;
           }
           returned = true;
           done(err);
         };
-        let finalize = () => {
+        const finalize = () => {
           let childId = 0;
-          let processChildNode = () => {
+          const processChildNode = () => {
             if (childId >= this.childNodes.length) {
               outputStream.write("\r\n--" + this.boundary + "--\r\n");
               return callback();
             }
-            let child = this.childNodes[childId++];
+            const child = this.childNodes[childId++];
             outputStream.write((childId > 1 ? "\r\n" : "") + "--" + this.boundary + "\r\n");
             child.stream(outputStream, options, (err) => {
               if (err) {
@@ -5116,7 +5375,7 @@ var require_mime_node = __commonJS({
             return callback();
           }
         };
-        let sendContent = () => {
+        const sendContent = () => {
           if (this.content) {
             if (Object.prototype.toString.call(this.content) === "[object Error]") {
               return callback(this.content);
@@ -5126,7 +5385,7 @@ var require_mime_node = __commonJS({
               this._contentErrorHandler = (err) => callback(err);
               this.content.once("error", this._contentErrorHandler);
             }
-            let createStream = () => {
+            const createStream = () => {
               if (["quoted-printable", "base64"].includes(transferEncoding)) {
                 contentStream = new (transferEncoding === "base64" ? base64 : qp).Encoder(options);
                 contentStream.pipe(outputStream, {
@@ -5146,10 +5405,10 @@ var require_mime_node = __commonJS({
               localStream.once("error", (err) => callback(err));
             };
             if (this.content._resolve) {
-              let chunks = [];
+              const chunks = [];
               let chunklen = 0;
               let returned2 = false;
-              let sourceStream = this._getStream(this.content);
+              const sourceStream = this._getStream(this.content);
               sourceStream.on("error", (err) => {
                 if (returned2) {
                   return;
@@ -5177,9 +5436,8 @@ var require_mime_node = __commonJS({
               setImmediate(createStream);
             }
             return;
-          } else {
-            return setImmediate(finalize);
           }
+          return setImmediate(finalize);
         };
         if (this._raw) {
           setImmediate(() => {
@@ -5189,7 +5447,7 @@ var require_mime_node = __commonJS({
             if (typeof this._raw.pipe === "function") {
               this._raw.removeListener("error", this._contentErrorHandler);
             }
-            let raw = this._getStream(this._raw);
+            const raw = this._getStream(this._raw);
             raw.pipe(outputStream, {
               end: false
             });
@@ -5214,7 +5472,7 @@ var require_mime_node = __commonJS({
         };
         if (envelope.from) {
           list2 = [];
-          this._convertAddresses(this._parseAddresses(envelope.from), list2);
+          this._convertAddresses(this._parseEnvelopeAddresses(envelope.from), list2);
           list2 = list2.filter((address) => address && address.address);
           if (list2.length && list2[0]) {
             this._envelope.from = list2[0].address;
@@ -5222,11 +5480,11 @@ var require_mime_node = __commonJS({
         }
         ["to", "cc", "bcc"].forEach((key) => {
           if (envelope[key]) {
-            this._convertAddresses(this._parseAddresses(envelope[key]), this._envelope.to);
+            this._convertAddresses(this._parseEnvelopeAddresses(envelope[key]), this._envelope.to);
           }
         });
         this._envelope.to = this._envelope.to.map((to) => to.address).filter((address) => address);
-        let standardFields = ["to", "cc", "bcc", "from"];
+        const standardFields = ["to", "cc", "bcc", "from"];
         Object.keys(envelope).forEach((key) => {
           if (!standardFields.includes(key)) {
             this._envelope[key] = envelope[key];
@@ -5240,9 +5498,9 @@ var require_mime_node = __commonJS({
        * @return {Object} Address object
        */
       getAddresses() {
-        let addresses = {};
+        const addresses = {};
         this._headers.forEach((header) => {
-          let key = header.key.toLowerCase();
+          const key = header.key.toLowerCase();
           if (["from", "sender", "reply-to", "to", "cc", "bcc"].includes(key)) {
             if (!Array.isArray(addresses[key])) {
               addresses[key] = [];
@@ -5261,12 +5519,12 @@ var require_mime_node = __commonJS({
         if (this._envelope) {
           return this._envelope;
         }
-        let envelope = {
+        const envelope = {
           from: false,
           to: []
         };
         this._headers.forEach((header) => {
-          let list2 = [];
+          const list2 = [];
           if (header.key === "From" || !envelope.from && ["Reply-To", "Sender"].includes(header.key)) {
             this._convertAddresses(this._parseAddresses(header.value), list2);
             if (list2.length && list2[0]) {
@@ -5322,38 +5580,48 @@ var require_mime_node = __commonJS({
           setImmediate(() => {
             try {
               contentStream.end(content._resolvedValue);
-            } catch (err) {
-              contentStream.emit("error", err);
-            }
-          });
-          return contentStream;
-        } else if (typeof content.pipe === "function") {
-          return content;
-        } else if (content && typeof content.path === "string" && !content.href) {
-          if (this.disableFileAccess) {
-            contentStream = new PassThrough2();
-            setImmediate(() => contentStream.emit("error", new Error("File access rejected for " + content.path)));
-            return contentStream;
-          }
-          return fs6.createReadStream(content.path);
-        } else if (content && typeof content.href === "string") {
-          if (this.disableUrlAccess) {
-            contentStream = new PassThrough2();
-            setImmediate(() => contentStream.emit("error", new Error("Url access rejected for " + content.href)));
-            return contentStream;
-          }
-          return nmfetch(content.href, { headers: content.httpHeaders });
-        } else {
-          contentStream = new PassThrough2();
-          setImmediate(() => {
-            try {
-              contentStream.end(content || "");
-            } catch (err) {
-              contentStream.emit("error", err);
+            } catch (_err) {
+              contentStream.emit("error", _err);
             }
           });
           return contentStream;
         }
+        if (typeof content.pipe === "function") {
+          return content;
+        }
+        if (content && typeof content.path === "string" && !content.href) {
+          if (this.disableFileAccess) {
+            contentStream = new PassThrough2();
+            setImmediate(() => {
+              const err = new Error("File access rejected for " + content.path);
+              err.code = errors.EFILEACCESS;
+              contentStream.emit("error", err);
+            });
+            return contentStream;
+          }
+          return fs6.createReadStream(content.path);
+        }
+        if (content && typeof content.href === "string") {
+          if (this.disableUrlAccess) {
+            contentStream = new PassThrough2();
+            setImmediate(() => {
+              const err = new Error("Url access rejected for " + content.href);
+              err.code = errors.EURLACCESS;
+              contentStream.emit("error", err);
+            });
+            return contentStream;
+          }
+          return nmfetch(content.href, { headers: content.httpHeaders, tls: content.tls });
+        }
+        contentStream = new PassThrough2();
+        setImmediate(() => {
+          try {
+            contentStream.end(content || "");
+          } catch (_err) {
+            contentStream.emit("error", _err);
+          }
+        });
+        return contentStream;
       }
       /**
        * Parses addresses. Takes in a single address or an array or an
@@ -5367,13 +5635,57 @@ var require_mime_node = __commonJS({
           [],
           [].concat(addresses).map((address) => {
             if (address && address.address) {
-              address.address = this._normalizeAddress(address.address);
-              address.name = address.name || "";
-              return [address];
+              const normalized = this._normalizeAddress(address.address);
+              if (normalized === address.address && typeof address.name === "string") {
+                return [address];
+              }
+              const copy = Object.assign({}, address);
+              copy.address = normalized;
+              copy.name = address.name || "";
+              return [copy];
             }
-            return addressparser(address);
+            return this._normalizeParsedAddresses(addressparser(address));
           })
         );
+      }
+      /**
+       * Normalizes the addresses of a freshly parsed address list, groups included.
+       *
+       * Everything this method returns carries a normalized address, whether it arrived as an
+       * object or was parsed out of a header value. Without this the two shapes disagree, and
+       * a consumer reading the parsed form back is handed the ambiguous
+       * 'user@evil.com@good.com' that the header and the envelope no longer carry.
+       *
+       * @param {Array} parsed An array of address objects, as returned by addressparser
+       * @return {Array} The same array, with every address normalized
+       */
+      _normalizeParsedAddresses(parsed) {
+        parsed.forEach((entry) => {
+          if (entry.address) {
+            entry.address = this._normalizeAddress(entry.address);
+          } else if (entry.group) {
+            this._normalizeParsedAddresses(entry.group);
+          }
+        });
+        return parsed;
+      }
+      /**
+       * Parses the addresses of an explicitly set envelope.
+       *
+       * An envelope value is an addr-spec and never a display name, so a bare local username
+       * such as 'root' is the address here. Header parsing has to read the same value as a
+       * display name, as a value with no '@' in it can not be an addr-spec in a header.
+       *
+       * @param {Mixed} addresses Addresses to be parsed
+       * @return {Array} An array of address objects
+       */
+      _parseEnvelopeAddresses(addresses) {
+        return this._parseAddresses(addresses).map((entry) => {
+          if (entry.address || entry.group || !entry.name || /[\s@]/.test(entry.name)) {
+            return entry;
+          }
+          return { address: this._normalizeAddress(entry.name), name: "" };
+        });
       }
       /**
        * Normalizes a header key, uses Camel-Case form, except for uppercase MIME-
@@ -5382,7 +5694,7 @@ var require_mime_node = __commonJS({
        * @return {String} key in Camel-Case form
        */
       _normalizeHeaderKey(key) {
-        key = (key || "").toString().replace(/\r?\n|\r/g, " ").trim().toLowerCase().replace(/^X-SMTPAPI$|^(MIME|DKIM|ARC|BIMI)\b|^[a-z]|-(SPF|FBL|ID|MD5)$|-[a-z]/gi, (c5) => c5.toUpperCase()).replace(/^Content-Features$/i, "Content-features");
+        key = (key || "").toString().replace(/\r?\n|\r/g, " ").replace(/[\x00-\x1f\x7f]/g, "").trim().toLowerCase().replace(/^X-SMTPAPI$|^(MIME|DKIM|ARC|BIMI)\b|^[a-z]|-(SPF|FBL|ID|MD5)$|-[a-z]/gi, (c5) => c5.toUpperCase()).replace(/^Content-Features$/i, "Content-features");
         return key;
       }
       /**
@@ -5429,7 +5741,7 @@ var require_mime_node = __commonJS({
           case "Message-ID":
           case "In-Reply-To":
           case "Content-Id":
-            value = (value || "").toString().replace(/\r?\n|\r/g, " ");
+            value = (value || "").toString().replace(/\r?\n|\r/g, " ").replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, "");
             if (value.charAt(0) !== "<") {
               value = "<" + value;
             }
@@ -5442,7 +5754,7 @@ var require_mime_node = __commonJS({
             value = [].concat.apply(
               [],
               [].concat(value || "").map((elm) => {
-                elm = (elm || "").toString().replace(/\r?\n|\r/g, " ").trim();
+                elm = (elm || "").toString().replace(/\r?\n|\r/g, " ").replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, "").trim();
                 return elm.replace(/<[^>]*>/g, (str2) => str2.replace(/\s/g, "")).split(/\s+/);
               })
             ).map((elm) => {
@@ -5460,13 +5772,13 @@ var require_mime_node = __commonJS({
               return value.toUTCString().replace(/GMT/, "+0000");
             }
             value = (value || "").toString().replace(/\r?\n|\r/g, " ");
-            return this._encodeWords(value);
+            return this._encodeHeaderText(value);
           case "Content-Type":
           case "Content-Disposition":
             return (value || "").toString().replace(/\r?\n|\r/g, " ");
           default:
             value = (value || "").toString().replace(/\r?\n|\r/g, " ");
-            return this._encodeWords(value);
+            return this._encodeHeaderText(value);
         }
       }
       /**
@@ -5477,23 +5789,21 @@ var require_mime_node = __commonJS({
        * @return {String} address string
        */
       _convertAddresses(addresses, uniqueList) {
-        let values = [];
+        const values = [];
         uniqueList = uniqueList || [];
         [].concat(addresses || []).forEach((address) => {
           if (address.address) {
             address.address = this._normalizeAddress(address.address);
             if (!address.name) {
-              values.push(address.address.indexOf(" ") >= 0 ? `<${address.address}>` : `${address.address}`);
-            } else if (address.name) {
+              values.push(PLAIN_ADDRESS.test(address.address) ? address.address : `<${address.address}>`);
+            } else {
               values.push(`${this._encodeAddressName(address.name)} <${address.address}>`);
             }
-            if (address.address) {
-              if (!uniqueList.filter((a5) => a5.address === address.address).length) {
-                uniqueList.push(address);
-              }
+            if (!uniqueList.some((a5) => a5.address === address.address)) {
+              uniqueList.push(address);
             }
           } else if (address.group) {
-            let groupListAddresses = (address.group.length ? this._convertAddresses(address.group, uniqueList) : "").trim();
+            const groupListAddresses = (address.group.length ? this._convertAddresses(address.group, uniqueList) : "").trim();
             values.push(`${this._encodeAddressName(address.name)}:${groupListAddresses};`);
           }
         });
@@ -5506,27 +5816,44 @@ var require_mime_node = __commonJS({
        * @return {String} address string
        */
       _normalizeAddress(address) {
-        address = (address || "").toString().replace(/[\x00-\x1F<>]+/g, " ").trim();
-        let lastAt = address.lastIndexOf("@");
-        if (lastAt < 0) {
+        address = (address || "").toString().replace(/[\x00-\x1F\x7F<>]+/g, " ").trim();
+        if (!address) {
           return address;
         }
-        let user = address.substr(0, lastAt);
-        let domain = address.substr(lastAt + 1);
-        let encodedDomain;
+        const lastAt = address.lastIndexOf("@");
+        if (lastAt < 0) {
+          return this._normalizeLocalPart(address);
+        }
+        const user = address.substr(0, lastAt);
+        const domain = address.substr(lastAt + 1);
+        let encodedDomain = domain;
         try {
-          encodedDomain = punycode.toASCII(domain.toLowerCase());
-        } catch (err) {
-        }
-        if (user.indexOf(" ") >= 0) {
-          if (user.charAt(0) !== '"') {
-            user = '"' + user;
+          if (/[\x80-\uFFFF]/.test(user)) {
+            encodedDomain = punycode.toUnicode(domain.toLowerCase());
+          } else {
+            encodedDomain = punycode.toASCII(domain.toLowerCase());
           }
-          if (user.substr(-1) !== '"') {
-            user = user + '"';
-          }
+        } catch (_err) {
         }
-        return `${user}@${encodedDomain}`;
+        return `${this._normalizeLocalPart(user)}@${encodedDomain}`;
+      }
+      /**
+       * Normalizes the local part of an address into a form that can be emitted as is.
+       *
+       * A local part is either a dot-atom or a quoted-string, anything else is not a valid
+       * addr-spec. The quotes of a quoted local part get lost along the way, and a bare
+       * 'user@evil.com@good.com' leaves it to the receiver which '@' splits the domain off,
+       * while the split here is always at the last one. So whatever is not already one of
+       * the two valid forms goes back out as a quoted-string.
+       *
+       * @param {String} user Local part of an address
+       * @return {String} Local part as a dot-atom or as a quoted-string
+       */
+      _normalizeLocalPart(user) {
+        if (DOT_ATOM.test(user) || QUOTED_STRING.test(user)) {
+          return user;
+        }
+        return mimeFuncs.quoteString(user);
       }
       /**
        * If needed, mime encodes the name part
@@ -5537,12 +5864,26 @@ var require_mime_node = __commonJS({
       _encodeAddressName(name3) {
         if (!/^[\w ]*$/.test(name3)) {
           if (/^[\x20-\x7e]*$/.test(name3)) {
-            return '"' + name3.replace(/([\\"])/g, "\\$1") + '"';
+            return mimeFuncs.quoteString(name3);
           } else {
             return mimeFuncs.encodeWord(name3, this._getTextEncoding(name3), 52);
           }
         }
         return name3;
+      }
+      /**
+       * Encodes an unstructured header value. Such a value can only carry VCHAR and WSP, so a
+       * control char or DEL has to be forced into the mime encoded word that a non-ascii value
+       * would get anyway. HT stays as it is, it is valid folding whitespace here.
+       *
+       * @param {String} value Header value to encode
+       * @returns {String} Mime word encoded string if needed
+       */
+      _encodeHeaderText(value) {
+        return /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value) ? mimeFuncs.encodeWord(value, this._getTextEncoding(value), 52) : (
+          // encodeWords only encodes if needed, otherwise the original string is returned
+          this._encodeWords(value)
+        );
       }
       /**
        * If needed, mime encodes the name part
@@ -5561,15 +5902,20 @@ var require_mime_node = __commonJS({
        */
       _getTextEncoding(value) {
         value = (value || "").toString();
-        let encoding = this.textEncoding;
-        let latinLen;
-        let nonLatinLen;
-        if (!encoding) {
-          nonLatinLen = (value.match(/[\x00-\x08\x0B\x0C\x0E-\x1F\u0080-\uFFFF]/g) || []).length;
-          latinLen = (value.match(/[a-z]/gi) || []).length;
-          encoding = nonLatinLen < latinLen ? "Q" : "B";
+        if (this.textEncoding) {
+          return this.textEncoding;
         }
-        return encoding;
+        let nonLatinLen = 0;
+        let latinLen = 0;
+        for (let i5 = 0, len = value.length; i5 < len; i5++) {
+          const code = value.charCodeAt(i5);
+          if (code >= 0 && code <= 8 || code === 11 || code === 12 || code >= 14 && code <= 31 || code >= 128) {
+            nonLatinLen++;
+          } else if (code >= 65 && code <= 90 || code >= 97 && code <= 122) {
+            latinLen++;
+          }
+        }
+        return nonLatinLen < latinLen ? "Q" : "B";
       }
       /**
        * Generates a message id
@@ -5595,7 +5941,7 @@ var require_mail_composer = __commonJS({
     "use strict";
     var MimeNode = require_mime_node();
     var mimeFuncs = require_mime_funcs();
-    var parseDataURI = require_shared().parseDataURI;
+    var { parseDataURI } = require_shared();
     var MailComposer = class {
       constructor(mail) {
         this.mail = mail || {};
@@ -5612,7 +5958,11 @@ var require_mail_composer = __commonJS({
         this._useAlternative = this._alternatives.length > 1;
         this._useMixed = this._attachments.attached.length > 1 || this._alternatives.length && this._attachments.attached.length === 1;
         if (this.mail.raw) {
-          this.message = new MimeNode("message/rfc822", { newline: this.mail.newline }).setRaw(this.mail.raw);
+          this.message = new MimeNode("message/rfc822", {
+            newline: this.mail.newline,
+            disableUrlAccess: this.mail.disableUrlAccess,
+            disableFileAccess: this.mail.disableFileAccess
+          }).setRaw(this.mail.raw);
         } else if (this._useMixed) {
           this.message = this._createMixed();
         } else if (this._useAlternative) {
@@ -5632,7 +5982,7 @@ var require_mail_composer = __commonJS({
           this.message.addHeader(this.mail.headers);
         }
         ["from", "sender", "to", "cc", "bcc", "reply-to", "in-reply-to", "references", "subject", "message-id", "date"].forEach((header) => {
-          let key = header.replace(/-(\w)/g, (o3, c5) => c5.toUpperCase());
+          const key = header.replace(/-(\w)/g, (o3, c5) => c5.toUpperCase());
           if (this.mail[key]) {
             this.message.setHeader(header, this.mail[key]);
           }
@@ -5650,20 +6000,27 @@ var require_mail_composer = __commonJS({
        * @returns {Object} An object of arrays (`related` and `attached`)
        */
       getAttachments(findRelated) {
-        let icalEvent, eventObject;
-        let attachments = [].concat(this.mail.attachments || []).map((attachment, i5) => {
-          let data2;
-          let isMessageNode = /^message\//i.test(attachment.contentType);
+        let eventObject;
+        const attachments = [].concat(this.mail.attachments || []).map((attachment, i5) => {
           if (/^data:/i.test(attachment.path || attachment.href)) {
             attachment = this._processDataUrl(attachment);
           }
-          let contentType = attachment.contentType || mimeFuncs.detectMimeType(attachment.filename || attachment.path || attachment.href || "bin");
-          let isImage = /^image\//i.test(contentType);
-          let contentDisposition = attachment.contentDisposition || (isMessageNode || isImage && attachment.cid ? "inline" : "attachment");
-          data2 = {
+          const contentType = attachment.contentType || mimeFuncs.detectMimeType(attachment.filename || attachment.path || attachment.href || "bin");
+          const isImage = /^image\//i.test(contentType);
+          const isMessageNode = /^message\//i.test(contentType);
+          const contentDisposition = attachment.contentDisposition || (isMessageNode || isImage && attachment.cid ? "inline" : "attachment");
+          let contentTransferEncoding;
+          if ("contentTransferEncoding" in attachment) {
+            contentTransferEncoding = attachment.contentTransferEncoding;
+          } else if (isMessageNode) {
+            contentTransferEncoding = "8bit";
+          } else {
+            contentTransferEncoding = "base64";
+          }
+          const data2 = {
             contentType,
             contentDisposition,
-            contentTransferEncoding: "contentTransferEncoding" in attachment ? attachment.contentTransferEncoding : "base64"
+            contentTransferEncoding
           };
           if (attachment.filename) {
             data2.filename = attachment.filename;
@@ -5689,7 +6046,8 @@ var require_mail_composer = __commonJS({
           } else if (attachment.href) {
             data2.content = {
               href: attachment.href,
-              httpHeaders: attachment.httpHeaders
+              httpHeaders: attachment.httpHeaders,
+              tls: attachment.tls
             };
           } else {
             data2.content = attachment.content || "";
@@ -5703,17 +6061,7 @@ var require_mail_composer = __commonJS({
           return data2;
         });
         if (this.mail.icalEvent) {
-          if (typeof this.mail.icalEvent === "object" && (this.mail.icalEvent.content || this.mail.icalEvent.path || this.mail.icalEvent.href || this.mail.icalEvent.raw)) {
-            icalEvent = this.mail.icalEvent;
-          } else {
-            icalEvent = {
-              content: this.mail.icalEvent
-            };
-          }
-          eventObject = {};
-          Object.keys(icalEvent).forEach((key) => {
-            eventObject[key] = icalEvent[key];
-          });
+          eventObject = Object.assign({}, this._getIcalEvent());
           eventObject.contentType = "application/ics";
           if (!eventObject.headers) {
             eventObject.headers = {};
@@ -5727,12 +6075,58 @@ var require_mail_composer = __commonJS({
             attached: attachments.concat(eventObject || []),
             related: []
           };
-        } else {
-          return {
-            attached: attachments.filter((attachment) => !attachment.cid).concat(eventObject || []),
-            related: attachments.filter((attachment) => !!attachment.cid)
-          };
         }
+        return {
+          attached: attachments.filter((attachment) => !attachment.cid).concat(eventObject || []),
+          related: attachments.filter((attachment) => !!attachment.cid)
+        };
+      }
+      /**
+       * Returns the icalEvent value with `path`/`href`/data uri input normalized into
+       * a `content` entry, the same way as for regular attachments. The same event is
+       * included twice (as a text/calendar alternative and as an application/ics
+       * attachment), so the shared content object is marked to be resolved just once
+       * and the buffered result is reused by the second node.
+       *
+       * @returns {Object} Normalized icalEvent data
+       */
+      _getIcalEvent() {
+        if (!this._icalEvent) {
+          let icalEvent;
+          if (typeof this.mail.icalEvent === "object" && (this.mail.icalEvent.content || this.mail.icalEvent.path || this.mail.icalEvent.href || this.mail.icalEvent.raw)) {
+            icalEvent = Object.assign({}, this.mail.icalEvent);
+          } else {
+            icalEvent = {
+              content: this.mail.icalEvent
+            };
+          }
+          if (/^data:/i.test(icalEvent.path || icalEvent.href)) {
+            icalEvent = this._processDataUrl(icalEvent);
+          }
+          if (/^https?:\/\//i.test(icalEvent.path)) {
+            icalEvent.href = icalEvent.path;
+            icalEvent.path = void 0;
+          }
+          if (!icalEvent.raw) {
+            if (icalEvent.path) {
+              icalEvent.content = {
+                path: icalEvent.path
+              };
+              icalEvent.path = void 0;
+            } else if (icalEvent.href) {
+              icalEvent.content = {
+                href: icalEvent.href,
+                httpHeaders: icalEvent.httpHeaders
+              };
+              icalEvent.href = void 0;
+            }
+          }
+          if (icalEvent.content && typeof icalEvent.content === "object") {
+            icalEvent.content._resolve = true;
+          }
+          this._icalEvent = icalEvent;
+        }
+        return this._icalEvent;
       }
       /**
        * List alternatives. Resulting objects can be used as input for MimeNode nodes
@@ -5740,7 +6134,8 @@ var require_mail_composer = __commonJS({
        * @returns {Array} An array of alternative elements. Includes the `text` and `html` values as well
        */
       getAlternatives() {
-        let alternatives = [], text, html, watchHtml, amp, icalEvent, eventObject;
+        const alternatives = [];
+        let text, html, watchHtml, amp, eventObject;
         if (this.mail.text) {
           if (typeof this.mail.text === "object" && (this.mail.text.content || this.mail.text.path || this.mail.text.href || this.mail.text.raw)) {
             text = this.mail.text;
@@ -5772,20 +6167,7 @@ var require_mail_composer = __commonJS({
           amp.contentType = "text/x-amp-html; charset=utf-8";
         }
         if (this.mail.icalEvent) {
-          if (typeof this.mail.icalEvent === "object" && (this.mail.icalEvent.content || this.mail.icalEvent.path || this.mail.icalEvent.href || this.mail.icalEvent.raw)) {
-            icalEvent = this.mail.icalEvent;
-          } else {
-            icalEvent = {
-              content: this.mail.icalEvent
-            };
-          }
-          eventObject = {};
-          Object.keys(icalEvent).forEach((key) => {
-            eventObject[key] = icalEvent[key];
-          });
-          if (eventObject.content && typeof eventObject.content === "object") {
-            eventObject.content._resolve = true;
-          }
+          eventObject = Object.assign({}, this._getIcalEvent());
           eventObject.filename = false;
           eventObject.contentType = "text/calendar; charset=utf-8; method=" + (eventObject.method || "PUBLISH").toString().trim().toUpperCase();
           if (!eventObject.headers) {
@@ -5803,11 +6185,10 @@ var require_mail_composer = __commonJS({
           html.contentType = "text/html; charset=utf-8";
         }
         [].concat(text || []).concat(watchHtml || []).concat(amp || []).concat(html || []).concat(eventObject || []).concat(this.mail.alternatives || []).forEach((alternative) => {
-          let data2;
           if (/^data:/i.test(alternative.path || alternative.href)) {
             alternative = this._processDataUrl(alternative);
           }
-          data2 = {
+          const data2 = {
             contentType: alternative.contentType || mimeFuncs.detectMimeType(alternative.filename || alternative.path || alternative.href || "txt"),
             contentTransferEncoding: alternative.contentTransferEncoding
           };
@@ -5849,25 +6230,20 @@ var require_mail_composer = __commonJS({
        * @returns {Object} MimeNode node element
        */
       _createMixed(parentNode) {
-        let node;
-        if (!parentNode) {
-          node = new MimeNode("multipart/mixed", {
-            baseBoundary: this.mail.baseBoundary,
-            textEncoding: this.mail.textEncoding,
-            boundaryPrefix: this.mail.boundaryPrefix,
-            disableUrlAccess: this.mail.disableUrlAccess,
-            disableFileAccess: this.mail.disableFileAccess,
-            normalizeHeaderKey: this.mail.normalizeHeaderKey,
-            newline: this.mail.newline
-          });
-        } else {
-          node = parentNode.createChild("multipart/mixed", {
-            disableUrlAccess: this.mail.disableUrlAccess,
-            disableFileAccess: this.mail.disableFileAccess,
-            normalizeHeaderKey: this.mail.normalizeHeaderKey,
-            newline: this.mail.newline
-          });
-        }
+        const node = parentNode ? parentNode.createChild("multipart/mixed", {
+          disableUrlAccess: this.mail.disableUrlAccess,
+          disableFileAccess: this.mail.disableFileAccess,
+          normalizeHeaderKey: this.mail.normalizeHeaderKey,
+          newline: this.mail.newline
+        }) : new MimeNode("multipart/mixed", {
+          baseBoundary: this.mail.baseBoundary,
+          textEncoding: this.mail.textEncoding,
+          boundaryPrefix: this.mail.boundaryPrefix,
+          disableUrlAccess: this.mail.disableUrlAccess,
+          disableFileAccess: this.mail.disableFileAccess,
+          normalizeHeaderKey: this.mail.normalizeHeaderKey,
+          newline: this.mail.newline
+        });
         if (this._useAlternative) {
           this._createAlternative(node);
         } else if (this._useRelated) {
@@ -5888,25 +6264,20 @@ var require_mail_composer = __commonJS({
        * @returns {Object} MimeNode node element
        */
       _createAlternative(parentNode) {
-        let node;
-        if (!parentNode) {
-          node = new MimeNode("multipart/alternative", {
-            baseBoundary: this.mail.baseBoundary,
-            textEncoding: this.mail.textEncoding,
-            boundaryPrefix: this.mail.boundaryPrefix,
-            disableUrlAccess: this.mail.disableUrlAccess,
-            disableFileAccess: this.mail.disableFileAccess,
-            normalizeHeaderKey: this.mail.normalizeHeaderKey,
-            newline: this.mail.newline
-          });
-        } else {
-          node = parentNode.createChild("multipart/alternative", {
-            disableUrlAccess: this.mail.disableUrlAccess,
-            disableFileAccess: this.mail.disableFileAccess,
-            normalizeHeaderKey: this.mail.normalizeHeaderKey,
-            newline: this.mail.newline
-          });
-        }
+        const node = parentNode ? parentNode.createChild("multipart/alternative", {
+          disableUrlAccess: this.mail.disableUrlAccess,
+          disableFileAccess: this.mail.disableFileAccess,
+          normalizeHeaderKey: this.mail.normalizeHeaderKey,
+          newline: this.mail.newline
+        }) : new MimeNode("multipart/alternative", {
+          baseBoundary: this.mail.baseBoundary,
+          textEncoding: this.mail.textEncoding,
+          boundaryPrefix: this.mail.boundaryPrefix,
+          disableUrlAccess: this.mail.disableUrlAccess,
+          disableFileAccess: this.mail.disableFileAccess,
+          normalizeHeaderKey: this.mail.normalizeHeaderKey,
+          newline: this.mail.newline
+        });
         this._alternatives.forEach((alternative) => {
           if (this._useRelated && this._htmlNode === alternative) {
             this._createRelated(node);
@@ -5923,25 +6294,20 @@ var require_mail_composer = __commonJS({
        * @returns {Object} MimeNode node element
        */
       _createRelated(parentNode) {
-        let node;
-        if (!parentNode) {
-          node = new MimeNode('multipart/related; type="text/html"', {
-            baseBoundary: this.mail.baseBoundary,
-            textEncoding: this.mail.textEncoding,
-            boundaryPrefix: this.mail.boundaryPrefix,
-            disableUrlAccess: this.mail.disableUrlAccess,
-            disableFileAccess: this.mail.disableFileAccess,
-            normalizeHeaderKey: this.mail.normalizeHeaderKey,
-            newline: this.mail.newline
-          });
-        } else {
-          node = parentNode.createChild('multipart/related; type="text/html"', {
-            disableUrlAccess: this.mail.disableUrlAccess,
-            disableFileAccess: this.mail.disableFileAccess,
-            normalizeHeaderKey: this.mail.normalizeHeaderKey,
-            newline: this.mail.newline
-          });
-        }
+        const node = parentNode ? parentNode.createChild('multipart/related; type="text/html"', {
+          disableUrlAccess: this.mail.disableUrlAccess,
+          disableFileAccess: this.mail.disableFileAccess,
+          normalizeHeaderKey: this.mail.normalizeHeaderKey,
+          newline: this.mail.newline
+        }) : new MimeNode('multipart/related; type="text/html"', {
+          baseBoundary: this.mail.baseBoundary,
+          textEncoding: this.mail.textEncoding,
+          boundaryPrefix: this.mail.boundaryPrefix,
+          disableUrlAccess: this.mail.disableUrlAccess,
+          disableFileAccess: this.mail.disableFileAccess,
+          normalizeHeaderKey: this.mail.normalizeHeaderKey,
+          newline: this.mail.newline
+        });
         this._createContentNode(node, this._htmlNode);
         this._attachments.related.forEach((alternative) => this._createContentNode(node, alternative));
         return node;
@@ -5956,29 +6322,24 @@ var require_mail_composer = __commonJS({
       _createContentNode(parentNode, element) {
         element = element || {};
         element.content = element.content || "";
-        let node;
-        let encoding = (element.encoding || "utf8").toString().toLowerCase().replace(/[-_\s]/g, "");
-        if (!parentNode) {
-          node = new MimeNode(element.contentType, {
-            filename: element.filename,
-            baseBoundary: this.mail.baseBoundary,
-            textEncoding: this.mail.textEncoding,
-            boundaryPrefix: this.mail.boundaryPrefix,
-            disableUrlAccess: this.mail.disableUrlAccess,
-            disableFileAccess: this.mail.disableFileAccess,
-            normalizeHeaderKey: this.mail.normalizeHeaderKey,
-            newline: this.mail.newline
-          });
-        } else {
-          node = parentNode.createChild(element.contentType, {
-            filename: element.filename,
-            textEncoding: this.mail.textEncoding,
-            disableUrlAccess: this.mail.disableUrlAccess,
-            disableFileAccess: this.mail.disableFileAccess,
-            normalizeHeaderKey: this.mail.normalizeHeaderKey,
-            newline: this.mail.newline
-          });
-        }
+        const encoding = (element.encoding || "utf8").toString().toLowerCase().replace(/[-_\s]/g, "");
+        const node = parentNode ? parentNode.createChild(element.contentType, {
+          filename: element.filename,
+          textEncoding: this.mail.textEncoding,
+          disableUrlAccess: this.mail.disableUrlAccess,
+          disableFileAccess: this.mail.disableFileAccess,
+          normalizeHeaderKey: this.mail.normalizeHeaderKey,
+          newline: this.mail.newline
+        }) : new MimeNode(element.contentType, {
+          filename: element.filename,
+          baseBoundary: this.mail.baseBoundary,
+          textEncoding: this.mail.textEncoding,
+          boundaryPrefix: this.mail.boundaryPrefix,
+          disableUrlAccess: this.mail.disableUrlAccess,
+          disableFileAccess: this.mail.disableFileAccess,
+          normalizeHeaderKey: this.mail.normalizeHeaderKey,
+          newline: this.mail.newline
+        });
         if (element.headers) {
           node.addHeader(element.headers);
         }
@@ -6013,9 +6374,35 @@ var require_mail_composer = __commonJS({
        * @return {Object} Parsed element
        */
       _processDataUrl(element) {
+        const dataUrl = element.path || element.href;
+        if (!dataUrl || typeof dataUrl !== "string") {
+          return element;
+        }
+        if (!dataUrl.startsWith("data:")) {
+          return element;
+        }
+        if (dataUrl.length > 52428800) {
+          let detectedType = "application/octet-stream";
+          const commaPos = dataUrl.indexOf(",");
+          if (commaPos > 0 && commaPos < 200) {
+            const header = dataUrl.substring(5, commaPos);
+            const parts = header.split(";");
+            if (parts[0] && parts[0].includes("/")) {
+              detectedType = parts[0].trim();
+            }
+          }
+          return Object.assign({}, element, {
+            path: false,
+            href: false,
+            content: Buffer.alloc(0),
+            contentType: element.contentType || detectedType
+          });
+        }
         let parsedDataUri;
-        if ((element.path || element.href).match(/^data:/)) {
-          parsedDataUri = parseDataURI(element.path || element.href);
+        try {
+          parsedDataUri = parseDataURI(dataUrl);
+        } catch (_err) {
+          return element;
         }
         if (!parsedDataUri) {
           return element;
@@ -6039,7 +6426,7 @@ var require_mail_composer = __commonJS({
 var require_message_parser = __commonJS({
   "node_modules/nodemailer/lib/dkim/message-parser.js"(exports, module) {
     "use strict";
-    var Transform2 = __require("stream").Transform;
+    var { Transform: Transform2 } = __require("stream");
     var MessageParser = class extends Transform2 {
       constructor(options) {
         super(options);
@@ -6056,8 +6443,8 @@ var require_message_parser = __commonJS({
        * @param {Buffer} data Next data chunk from the stream
        */
       updateLastBytes(data2) {
-        let lblen = this.lastBytes.length;
-        let nblen = Math.min(data2.length, lblen);
+        const lblen = this.lastBytes.length;
+        const nblen = Math.min(data2.length, lblen);
         for (let i5 = 0, len = lblen - nblen; i5 < len; i5++) {
           this.lastBytes[i5] = this.lastBytes[i5 + nblen];
         }
@@ -6076,9 +6463,8 @@ var require_message_parser = __commonJS({
         if (this.headersParsed) {
           return true;
         }
-        let lblen = this.lastBytes.length;
+        const lblen = this.lastBytes.length;
         let headerPos = 0;
-        this.curLinePos = 0;
         for (let i5 = 0, len = this.lastBytes.length + data2.length; i5 < len; i5++) {
           let chr;
           if (i5 < lblen) {
@@ -6087,8 +6473,8 @@ var require_message_parser = __commonJS({
             chr = data2[i5 - lblen];
           }
           if (chr === 10 && i5) {
-            let pr1 = i5 - 1 < lblen ? this.lastBytes[i5 - 1] : data2[i5 - 1 - lblen];
-            let pr2 = i5 > 1 ? i5 - 2 < lblen ? this.lastBytes[i5 - 2] : data2[i5 - 2 - lblen] : false;
+            const pr1 = i5 - 1 < lblen ? this.lastBytes[i5 - 1] : data2[i5 - 1 - lblen];
+            const pr2 = i5 > 1 ? i5 - 2 < lblen ? this.lastBytes[i5 - 2] : data2[i5 - 2 - lblen] : false;
             if (pr1 === 10) {
               this.headersParsed = true;
               headerPos = i5 - lblen + 1;
@@ -6108,15 +6494,14 @@ var require_message_parser = __commonJS({
           this.headerChunks = null;
           this.emit("headers", this.parseHeaders());
           if (data2.length - 1 > headerPos) {
-            let chunk = data2.slice(headerPos);
+            const chunk = data2.slice(headerPos);
             this.bodySize += chunk.length;
             setImmediate(() => this.push(chunk));
           }
           return false;
-        } else {
-          this.headerBytes += data2.length;
-          this.headerChunks.push(data2);
         }
+        this.headerBytes += data2.length;
+        this.headerChunks.push(data2);
         this.updateLastBytes(data2);
         return false;
       }
@@ -6141,7 +6526,7 @@ var require_message_parser = __commonJS({
       }
       _flush(callback) {
         if (this.headerChunks) {
-          let chunk = Buffer.concat(this.headerChunks, this.headerBytes);
+          const chunk = Buffer.concat(this.headerChunks, this.headerBytes);
           this.bodySize += chunk.length;
           this.push(chunk);
           this.headerChunks = null;
@@ -6149,7 +6534,7 @@ var require_message_parser = __commonJS({
         callback();
       }
       parseHeaders() {
-        let lines = (this.rawHeaders || "").toString().split(/\r?\n/);
+        const lines = (this.rawHeaders || "").toString().split(/\r?\n/);
         for (let i5 = lines.length - 1; i5 > 0; i5--) {
           if (/^\s/.test(lines[i5])) {
             lines[i5 - 1] += "\n" + lines[i5];
@@ -6170,7 +6555,7 @@ var require_message_parser = __commonJS({
 var require_relaxed_body = __commonJS({
   "node_modules/nodemailer/lib/dkim/relaxed-body.js"(exports, module) {
     "use strict";
-    var Transform2 = __require("stream").Transform;
+    var { Transform: Transform2 } = __require("stream");
     var crypto8 = __require("crypto");
     var RelaxedBody = class extends Transform2 {
       constructor(options) {
@@ -6178,7 +6563,7 @@ var require_relaxed_body = __commonJS({
         options = options || {};
         this.chunkBuffer = [];
         this.chunkBufferLen = 0;
-        this.bodyHash = crypto8.createHash(options.hashAlgo || "sha1");
+        this.bodyHash = crypto8.createHash(options.hashAlgo || "sha256");
         this.remainder = "";
         this.byteLength = 0;
         this.debug = options.debug;
@@ -6189,7 +6574,7 @@ var require_relaxed_body = __commonJS({
         let nextRemainder = "";
         let state4 = "file";
         for (let i5 = chunk.length - 1; i5 >= 0; i5--) {
-          let c5 = chunk[i5];
+          const c5 = chunk[i5];
           if (state4 === "file" && (c5 === 10 || c5 === 13)) {
           } else if (state4 === "file" && (c5 === 9 || c5 === 32)) {
             state4 = "line";
@@ -6284,39 +6669,40 @@ var require_sign = __commonJS({
     var crypto8 = __require("crypto");
     module.exports = (headers, hashAlgo, bodyHash, options) => {
       options = options || {};
-      let defaultFieldNames = "From:Sender:Reply-To:Subject:Date:Message-ID:To:Cc:MIME-Version:Content-Type:Content-Transfer-Encoding:Content-ID:Content-Description:Resent-Date:Resent-From:Resent-Sender:Resent-To:Resent-Cc:Resent-Message-ID:In-Reply-To:References:List-Id:List-Help:List-Unsubscribe:List-Subscribe:List-Post:List-Owner:List-Archive";
-      let fieldNames = options.headerFieldNames || defaultFieldNames;
-      let canonicalizedHeaderData = relaxedHeaders(headers, fieldNames, options.skipFields);
-      let dkimHeader = generateDKIMHeader(options.domainName, options.keySelector, canonicalizedHeaderData.fieldNames, hashAlgo, bodyHash);
-      let signer, signature;
+      const defaultFieldNames = "From:Sender:Reply-To:Subject:Date:Message-ID:To:Cc:MIME-Version:Content-Type:Content-Transfer-Encoding:Content-ID:Content-Description:Resent-Date:Resent-From:Resent-Sender:Resent-To:Resent-Cc:Resent-Message-ID:In-Reply-To:References:List-Id:List-Help:List-Unsubscribe:List-Subscribe:List-Post:List-Owner:List-Archive";
+      const fieldNames = options.headerFieldNames || defaultFieldNames;
+      const canonicalizedHeaderData = relaxedHeaders(headers, fieldNames, options.skipFields);
+      const dkimHeader = generateDKIMHeader(options.domainName, options.keySelector, canonicalizedHeaderData.fieldNames, hashAlgo, bodyHash);
       canonicalizedHeaderData.headers += "dkim-signature:" + relaxedHeaderLine(dkimHeader);
-      signer = crypto8.createSign(("rsa-" + hashAlgo).toUpperCase());
+      const signer = crypto8.createSign(("rsa-" + hashAlgo).toUpperCase());
       signer.update(canonicalizedHeaderData.headers);
+      let signature;
       try {
         signature = signer.sign(options.privateKey, "base64");
-      } catch (E) {
+      } catch (_E2) {
         return false;
       }
       return dkimHeader + signature.replace(/(^.{73}|.{75}(?!\r?\n|\r))/g, "$&\r\n ").trim();
     };
     module.exports.relaxedHeaders = relaxedHeaders;
     function generateDKIMHeader(domainName, keySelector, fieldNames, hashAlgo, bodyHash) {
-      let dkim = [
+      const cleanTagValue = (value) => (value || "").toString().replace(/[\x00-\x1f\x7f;=]/g, "");
+      const dkim = [
         "v=1",
         "a=rsa-" + hashAlgo,
         "c=relaxed/relaxed",
-        "d=" + punycode.toASCII(domainName),
+        "d=" + punycode.toASCII(cleanTagValue(domainName)),
         "q=dns/txt",
-        "s=" + keySelector,
+        "s=" + cleanTagValue(keySelector),
         "bh=" + bodyHash,
-        "h=" + fieldNames
+        "h=" + cleanTagValue(fieldNames)
       ].join("; ");
       return mimeFuncs.foldLines("DKIM-Signature: " + dkim, 76) + ";\r\n b=";
     }
     function relaxedHeaders(headers, fieldNames, skipFields) {
-      let includedFields = /* @__PURE__ */ new Set();
-      let skip = /* @__PURE__ */ new Set();
-      let headerFields = /* @__PURE__ */ new Map();
+      const includedFields = /* @__PURE__ */ new Set();
+      const skip = /* @__PURE__ */ new Set();
+      const headerFields = /* @__PURE__ */ new Map();
       (skipFields || "").toLowerCase().split(":").forEach((field) => {
         skip.add(field.trim());
       });
@@ -6324,13 +6710,13 @@ var require_sign = __commonJS({
         includedFields.add(field.trim());
       });
       for (let i5 = headers.length - 1; i5 >= 0; i5--) {
-        let line = headers[i5];
+        const line = headers[i5];
         if (includedFields.has(line.key) && !headerFields.has(line.key)) {
           headerFields.set(line.key, relaxedHeaderLine(line.line));
         }
       }
-      let headersList = [];
-      let fields = [];
+      const headersList = [];
+      const fields = [];
       includedFields.forEach((field) => {
         if (headerFields.has(field)) {
           fields.push(field);
@@ -6355,12 +6741,12 @@ var require_dkim = __commonJS({
     var MessageParser = require_message_parser();
     var RelaxedBody = require_relaxed_body();
     var sign2 = require_sign();
-    var PassThrough2 = __require("stream").PassThrough;
+    var { PassThrough: PassThrough2 } = __require("stream");
     var fs6 = __require("fs");
     var path3 = __require("path");
     var crypto8 = __require("crypto");
     var DKIM_ALGO = "sha256";
-    var MAX_MESSAGE_SIZE = 128 * 1024;
+    var MAX_MESSAGE_SIZE = 2 * 1024 * 1024;
     var DKIMSigner = class {
       constructor(options, keys, input, output) {
         this.options = options || {};
@@ -6414,7 +6800,7 @@ var require_dkim = __commonJS({
           }
           return this.createReadCache();
         }
-        let chunk = this.chunks[this.readPos++];
+        const chunk = this.chunks[this.readPos++];
         if (this.output.write(chunk) === false) {
           return this.output.once("drain", () => {
             this.sendNextChunk();
@@ -6424,13 +6810,13 @@ var require_dkim = __commonJS({
       }
       sendSignedOutput() {
         let keyPos = 0;
-        let signNextKey = () => {
+        const signNextKey = () => {
           if (keyPos >= this.keys.length) {
             this.output.write(this.parser.rawHeaders);
             return setImmediate(() => this.sendNextChunk());
           }
-          let key = this.keys[keyPos++];
-          let dkimField = sign2(this.headers, this.hashAlgo, this.bodyHash, {
+          const key = this.keys[keyPos++];
+          const dkimField = sign2(this.headers, this.hashAlgo, this.bodyHash, {
             domainName: key.domainName,
             keySelector: key.keySelector,
             privateKey: key.privateKey,
@@ -6513,7 +6899,7 @@ var require_dkim = __commonJS({
         );
       }
       sign(input, extraOptions) {
-        let output = new PassThrough2();
+        const output = new PassThrough2();
         let inputStream = input;
         let writeValue = false;
         if (Buffer.isBuffer(input)) {
@@ -6525,17 +6911,9 @@ var require_dkim = __commonJS({
         }
         let options = this.options;
         if (extraOptions && Object.keys(extraOptions).length) {
-          options = {};
-          Object.keys(this.options || {}).forEach((key) => {
-            options[key] = this.options[key];
-          });
-          Object.keys(extraOptions || {}).forEach((key) => {
-            if (!(key in options)) {
-              options[key] = extraOptions[key];
-            }
-          });
+          options = Object.assign({}, extraOptions, this.options);
         }
-        let signer = new DKIMSigner(options, this.keys, inputStream, output);
+        const signer = new DKIMSigner(options, this.keys, inputStream, output);
         setImmediate(() => {
           signer.signStream();
           if (writeValue) {
@@ -6557,44 +6935,56 @@ var require_http_proxy_client = __commonJS({
     "use strict";
     var net = __require("net");
     var tls = __require("tls");
-    var urllib = __require("url");
-    function httpProxyClient(proxyUrl, destinationPort, destinationHost, callback) {
-      let proxy = urllib.parse(proxyUrl);
-      let options;
-      let connect;
-      let socket;
-      options = {
+    var urllib = require_url();
+    var errors = require_errors();
+    var MAX_RESPONSE_HEADER_BYTES = 64 * 1024;
+    function httpProxyClient(proxyUrl, destinationPort, destinationHost, tlsOptions, callback) {
+      if (typeof tlsOptions === "function") {
+        callback = tlsOptions;
+        tlsOptions = {};
+      }
+      tlsOptions = tlsOptions || {};
+      destinationPort = Number(destinationPort) || 0;
+      if (!destinationPort || /[\r\n]/.test(destinationHost)) {
+        const err = new Error("Invalid proxy destination");
+        err.code = errors.EPROXY;
+        return setImmediate(() => callback(err));
+      }
+      const proxy = urllib.parse(proxyUrl);
+      const connectOptions = {
         host: proxy.hostname,
         port: Number(proxy.port) ? Number(proxy.port) : proxy.protocol === "https:" ? 443 : 80
       };
+      let connect;
       if (proxy.protocol === "https:") {
-        options.rejectUnauthorized = false;
+        connectOptions.rejectUnauthorized = tlsOptions.rejectUnauthorized !== false;
         connect = tls.connect.bind(tls);
       } else {
         connect = net.connect.bind(net);
       }
+      let socket;
       let finished = false;
-      let tempSocketErr = (err) => {
+      const tempSocketErr = (err) => {
         if (finished) {
           return;
         }
         finished = true;
         try {
           socket.destroy();
-        } catch (E) {
+        } catch (_E2) {
         }
         callback(err);
       };
-      let timeoutErr = () => {
-        let err = new Error("Proxy socket timed out");
+      const timeoutErr = () => {
+        const err = new Error("Proxy socket timed out");
         err.code = "ETIMEDOUT";
         tempSocketErr(err);
       };
-      socket = connect(options, () => {
+      socket = connect(connectOptions, () => {
         if (finished) {
           return;
         }
-        let reqHeaders = {
+        const reqHeaders = {
           Host: destinationHost + ":" + destinationPort,
           Connection: "close"
         };
@@ -6608,7 +6998,7 @@ var require_http_proxy_client = __commonJS({
           "\r\n\r\n"
         );
         let headers = "";
-        let onSocketData = (chunk) => {
+        const onSocketData = (chunk) => {
           let match;
           let remainder;
           if (finished) {
@@ -6627,14 +7017,22 @@ var require_http_proxy_client = __commonJS({
             if (!match || (match[1] || "").charAt(0) !== "2") {
               try {
                 socket.destroy();
-              } catch (E) {
+              } catch (_E2) {
               }
-              return callback(new Error("Invalid response from proxy" + (match && ": " + match[1] || "")));
+              const err = new Error("Invalid response from proxy" + (match && ": " + match[1] || ""));
+              err.code = errors.EPROXY;
+              return callback(err);
             }
             socket.removeListener("error", tempSocketErr);
             socket.removeListener("timeout", timeoutErr);
             socket.setTimeout(0);
             return callback(null, socket);
+          }
+          if (headers.length > MAX_RESPONSE_HEADER_BYTES) {
+            socket.removeListener("data", onSocketData);
+            const err = new Error("Proxy response headers too large");
+            err.code = errors.EPROXY;
+            return tempSocketErr(err);
           }
         };
         socket.on("data", onSocketData);
@@ -6660,11 +7058,9 @@ var require_mail_message = __commonJS({
         this.data = {};
         this.message = null;
         data2 = data2 || {};
-        let options = mailer.options || {};
-        let defaults = mailer._defaults || {};
-        Object.keys(data2).forEach((key) => {
-          this.data[key] = data2[key];
-        });
+        const options = mailer.options || {};
+        const defaults = mailer._defaults || {};
+        Object.assign(this.data, data2);
         this.data.headers = this.data.headers || {};
         Object.keys(defaults).forEach((key) => {
           if (!(key in this.data)) {
@@ -6687,7 +7083,7 @@ var require_mail_message = __commonJS({
         return shared.resolveContent(...args);
       }
       resolveAll(callback) {
-        let keys = [
+        const keys = [
           [this.data, "html"],
           [this.data, "text"],
           [this.data, "watchHtml"],
@@ -6713,8 +7109,8 @@ var require_mail_message = __commonJS({
             keys.push([this.data.attachments, i5]);
           });
         }
-        let mimeNode = new MimeNode();
-        let addressKeys = ["from", "to", "cc", "bcc", "sender", "replyTo"];
+        const mimeNode = new MimeNode();
+        const addressKeys = ["from", "to", "cc", "bcc", "sender", "replyTo"];
         addressKeys.forEach((address) => {
           let value;
           if (this.message) {
@@ -6728,44 +7124,48 @@ var require_mail_message = __commonJS({
             this.data[address] = null;
           }
         });
-        let singleKeys = ["from", "sender"];
+        const singleKeys = ["from", "sender"];
         singleKeys.forEach((address) => {
           if (this.data[address]) {
             this.data[address] = this.data[address].shift();
           }
         });
         let pos = 0;
-        let resolveNext = () => {
+        const resolveNext = () => {
           if (pos >= keys.length) {
             return callback(null, this.data);
           }
-          let args = keys[pos++];
+          const args = keys[pos++];
           if (!args[0] || !args[0][args[1]]) {
             return resolveNext();
           }
-          shared.resolveContent(...args, (err, value) => {
-            if (err) {
-              return callback(err);
+          shared.resolveContent(
+            ...args,
+            { disableFileAccess: this.data.disableFileAccess, disableUrlAccess: this.data.disableUrlAccess },
+            (err, value) => {
+              if (err) {
+                return callback(err);
+              }
+              const node = {
+                content: value
+              };
+              if (args[0][args[1]] && typeof args[0][args[1]] === "object" && !Buffer.isBuffer(args[0][args[1]])) {
+                Object.keys(args[0][args[1]]).forEach((key) => {
+                  if (!(key in node) && !["content", "path", "href", "raw"].includes(key)) {
+                    node[key] = args[0][args[1]][key];
+                  }
+                });
+              }
+              args[0][args[1]] = node;
+              resolveNext();
             }
-            let node = {
-              content: value
-            };
-            if (args[0][args[1]] && typeof args[0][args[1]] === "object" && !Buffer.isBuffer(args[0][args[1]])) {
-              Object.keys(args[0][args[1]]).forEach((key) => {
-                if (!(key in node) && !["content", "path", "href", "raw"].includes(key)) {
-                  node[key] = args[0][args[1]][key];
-                }
-              });
-            }
-            args[0][args[1]] = node;
-            resolveNext();
-          });
+          );
         };
         setImmediate(() => resolveNext());
       }
       normalize(callback) {
-        let envelope = this.data.envelope || this.message.getEnvelope();
-        let messageId = this.message.messageId();
+        const envelope = this.message.getEnvelope();
+        const messageId = this.message.messageId();
         this.resolveAll((err, data2) => {
           if (err) {
             return callback(err);
@@ -6813,7 +7213,7 @@ var require_mail_message = __commonJS({
             }
           });
           if (data2.list && typeof data2.list === "object") {
-            let listHeaders = this._getListHeaders(data2.list);
+            const listHeaders = this._getListHeaders(data2.list);
             listHeaders.forEach((entry) => {
               data2.normalizedHeaders[entry.key] = entry.value.map((val) => val && val.value || val).join(", ");
             });
@@ -6855,13 +7255,11 @@ var require_mail_message = __commonJS({
         if (!this.message || !this.data.list || typeof this.data.list !== "object") {
           return;
         }
-        if (this.data.list && typeof this.data.list === "object") {
-          this._getListHeaders(this.data.list).forEach((listHeader) => {
-            listHeader.value.forEach((value) => {
-              this.message.addHeader(listHeader.key, value);
-            });
+        this._getListHeaders(this.data.list).forEach((listHeader) => {
+          listHeader.value.forEach((value) => {
+            this.message.addHeader(listHeader.key, value);
           });
-        }
+        });
       }
       _getListHeaders(listData) {
         return Object.keys(listData).map((key) => ({
@@ -6876,19 +7274,13 @@ var require_mail_message = __commonJS({
                 };
               }
               if (value2 && value2.url) {
+                let comment = (value2.comment || "").toString().replace(/\r?\n|\r/g, " ");
+                const needsEncoding = !mimeFuncs.isPlainText(comment) || /\x7f/.test(comment);
                 if (key.toLowerCase().trim() === "id") {
-                  let comment2 = value2.comment || "";
-                  if (mimeFuncs.isPlainText(comment2)) {
-                    comment2 = '"' + comment2 + '"';
-                  } else {
-                    comment2 = mimeFuncs.encodeWord(comment2);
-                  }
-                  return (value2.comment ? comment2 + " " : "") + this._formatListUrl(value2.url).replace(/^<[^:]+\/{,2}/, "");
+                  comment = needsEncoding ? mimeFuncs.encodeWord(comment) : mimeFuncs.quoteString(comment);
+                  return (value2.comment ? comment + " " : "") + this._formatListUrl(value2.url).replace(/^<[^:]+:\/{0,2}/, "<");
                 }
-                let comment = value2.comment || "";
-                if (!mimeFuncs.isPlainText(comment)) {
-                  comment = mimeFuncs.encodeWord(comment);
-                }
+                comment = needsEncoding ? mimeFuncs.encodeWord(comment) : comment.replace(/[()\\]/g, "\\$&");
                 return this._formatListUrl(value2.url) + (value2.comment ? " (" + comment + ")" : "");
               }
               return "";
@@ -6897,7 +7289,7 @@ var require_mail_message = __commonJS({
         }));
       }
       _formatListUrl(url) {
-        url = url.replace(/[\s<]+|[\s>]+/g, "");
+        url = url.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, "").replace(/[\s<]+|[\s>]+/g, "");
         if (/^(https?|mailto|ftp):/.test(url)) {
           return "<" + url + ">";
         }
@@ -6921,8 +7313,9 @@ var require_mailer = __commonJS({
     var MailComposer = require_mail_composer();
     var DKIM = require_dkim();
     var httpProxyClient = require_http_proxy_client();
+    var errors = require_errors();
     var util3 = __require("util");
-    var urllib = __require("url");
+    var urllib = require_url();
     var packageData = require_package();
     var MailMessage = require_mail_message();
     var net = __require("net");
@@ -6980,6 +7373,9 @@ var require_mailer = __commonJS({
           this.transporter.on("idle", (...args) => {
             this.emit("idle", ...args);
           });
+          this.transporter.on("clear", (...args) => {
+            this.emit("clear", ...args);
+          });
         }
         ["close", "isIdle", "verify"].forEach((method) => {
           this[method] = (...args) => {
@@ -6989,17 +7385,16 @@ var require_mailer = __commonJS({
                 this.getSocket = false;
               }
               return this.transporter[method](...args);
-            } else {
-              this.logger.warn(
-                {
-                  tnx: "transport",
-                  methodName: method
-                },
-                "Non existing method %s called for transport",
-                method
-              );
-              return false;
             }
+            this.logger.warn(
+              {
+                tnx: "transport",
+                methodName: method
+              },
+              "Non existing method %s called for transport",
+              method
+            );
+            return false;
           };
         });
         if (this.options.proxy && typeof this.options.proxy === "string") {
@@ -7032,7 +7427,7 @@ var require_mailer = __commonJS({
           this.transporter.getSocket = this.getSocket;
           this.getSocket = false;
         }
-        let mail = new MailMessage(this, data2);
+        const mail = new MailMessage(this, data2);
         this.logger.debug(
           {
             tnx: "transport",
@@ -7076,7 +7471,7 @@ var require_mailer = __commonJS({
             }
             if (mail.data.dkim || this.dkim) {
               mail.message.processFunc((input) => {
-                let dkim = mail.data.dkim ? new DKIM(mail.data.dkim) : this.dkim;
+                const dkim = mail.data.dkim ? new DKIM(mail.data.dkim) : this.dkim;
                 this.logger.debug(
                   {
                     tnx: "DKIM",
@@ -7108,15 +7503,22 @@ var require_mailer = __commonJS({
         return promise;
       }
       getVersionString() {
-        return util3.format("%s (%s; +%s; %s/%s)", packageData.name, packageData.version, packageData.homepage, this.transporter.name, this.transporter.version);
+        return util3.format(
+          "%s (%s; +%s; %s/%s)",
+          packageData.name,
+          packageData.version,
+          packageData.homepage,
+          this.transporter.name,
+          this.transporter.version
+        );
       }
       _processPlugins(step, mail, callback) {
         step = (step || "").toString();
         if (!this._userPlugins.hasOwnProperty(step)) {
           return callback();
         }
-        let userPlugins = this._userPlugins[step] || [];
-        let defaultPlugins = this._defaultPlugins[step] || [];
+        const userPlugins = this._userPlugins[step] || [];
+        const defaultPlugins = this._defaultPlugins[step] || [];
         if (userPlugins.length) {
           this.logger.debug(
             {
@@ -7134,7 +7536,7 @@ var require_mailer = __commonJS({
         }
         let pos = 0;
         let block = "default";
-        let processPlugins = () => {
+        const processPlugins = () => {
           let curplugins = block === "default" ? defaultPlugins : userPlugins;
           if (pos >= curplugins.length) {
             if (block === "default" && userPlugins.length) {
@@ -7145,7 +7547,7 @@ var require_mailer = __commonJS({
               return callback();
             }
           }
-          let plugin = curplugins[pos++];
+          const plugin = curplugins[pos++];
           plugin(mail, (err) => {
             if (err) {
               return callback(err);
@@ -7161,9 +7563,9 @@ var require_mailer = __commonJS({
        * @param {String} proxyUrl Proxy configuration url
        */
       setupProxy(proxyUrl) {
-        let proxy = urllib.parse(proxyUrl);
+        const proxy = urllib.parse(proxyUrl);
         this.getSocket = (options, callback) => {
-          let protocol = proxy.protocol.replace(/:$/, "").toLowerCase();
+          const protocol = proxy.protocol.replace(/:$/, "").toLowerCase();
           if (this.meta.has("proxy_handler_" + protocol)) {
             return this.meta.get("proxy_handler_" + protocol)(proxy, options, callback);
           }
@@ -7171,9 +7573,9 @@ var require_mailer = __commonJS({
             // Connect using a HTTP CONNECT method
             case "http":
             case "https":
-              httpProxyClient(proxy.href, options.port, options.host, (err, socket) => {
-                if (err) {
-                  return callback(err);
+              httpProxyClient(proxy.href, options.port, options.host, this.options.tls || {}, (err2, socket) => {
+                if (err2) {
+                  return callback(err2);
                 }
                 return callback(null, {
                   connection: socket
@@ -7185,13 +7587,15 @@ var require_mailer = __commonJS({
             case "socks4":
             case "socks4a": {
               if (!this.meta.has("proxy_socks_module")) {
-                return callback(new Error("Socks module not loaded"));
+                let err2 = new Error("Socks module not loaded");
+                err2.code = errors.EPROXY;
+                return callback(err2);
               }
-              let connect = (ipaddress) => {
-                let proxyV2 = !!this.meta.get("proxy_socks_module").SocksClient;
-                let socksClient = proxyV2 ? this.meta.get("proxy_socks_module").SocksClient : this.meta.get("proxy_socks_module");
-                let proxyType = Number(proxy.protocol.replace(/\D/g, "")) || 5;
-                let connectionOpts = {
+              const connect = (ipaddress) => {
+                const proxyV2 = !!this.meta.get("proxy_socks_module").SocksClient;
+                const socksClient = proxyV2 ? this.meta.get("proxy_socks_module").SocksClient : this.meta.get("proxy_socks_module");
+                const proxyType = Number(proxy.protocol.replace(/\D/g, "")) || 5;
+                const connectionOpts = {
                   proxy: {
                     ipaddress,
                     port: Number(proxy.port),
@@ -7204,8 +7608,8 @@ var require_mailer = __commonJS({
                   command: "connect"
                 };
                 if (proxy.auth) {
-                  let username = decodeURIComponent(proxy.auth.split(":").shift());
-                  let password = decodeURIComponent(proxy.auth.split(":").pop());
+                  const username = decodeURIComponent(proxy.auth.split(":").shift());
+                  const password = decodeURIComponent(proxy.auth.split(":").pop());
                   if (proxyV2) {
                     connectionOpts.proxy.userId = username;
                     connectionOpts.proxy.password = password;
@@ -7218,9 +7622,9 @@ var require_mailer = __commonJS({
                     };
                   }
                 }
-                socksClient.createConnection(connectionOpts, (err, info) => {
-                  if (err) {
-                    return callback(err);
+                socksClient.createConnection(connectionOpts, (err2, info) => {
+                  if (err2) {
+                    return callback(err2);
                   }
                   return callback(null, {
                     connection: info.socket || info
@@ -7230,44 +7634,54 @@ var require_mailer = __commonJS({
               if (net.isIP(proxy.hostname)) {
                 return connect(proxy.hostname);
               }
-              return dns.resolve(proxy.hostname, (err, address) => {
-                if (err) {
-                  return callback(err);
+              return dns.resolve(proxy.hostname, (err2, address) => {
+                if (err2) {
+                  return callback(err2);
                 }
                 connect(Array.isArray(address) ? address[0] : address);
               });
             }
           }
-          callback(new Error("Unknown proxy configuration"));
+          let err = new Error("Unknown proxy configuration");
+          err.code = errors.EPROXY;
+          callback(err);
         };
       }
       _convertDataImages(mail, callback) {
         if (!this.options.attachDataUrls && !mail.data.attachDataUrls || !mail.data.html) {
           return callback();
         }
-        mail.resolveContent(mail.data, "html", (err, html) => {
-          if (err) {
-            return callback(err);
+        mail.resolveContent(
+          mail.data,
+          "html",
+          { disableFileAccess: mail.data.disableFileAccess, disableUrlAccess: mail.data.disableUrlAccess },
+          (err, html) => {
+            if (err) {
+              return callback(err);
+            }
+            let cidCounter = 0;
+            html = (html || "").toString().replace(
+              /(<img\b[^<>]{0,1024} src\s{0,20}=[\s"']{0,20})(data:([^;]+);[^"'>\s]+)/gi,
+              (match, prefix, dataUri, mimeType) => {
+                const cid = crypto8.randomBytes(10).toString("hex") + "@localhost";
+                if (!mail.data.attachments) {
+                  mail.data.attachments = [];
+                }
+                if (!Array.isArray(mail.data.attachments)) {
+                  mail.data.attachments = [].concat(mail.data.attachments || []);
+                }
+                mail.data.attachments.push({
+                  path: dataUri,
+                  cid,
+                  filename: "image-" + ++cidCounter + "." + mimeTypes.detectExtension(mimeType)
+                });
+                return prefix + "cid:" + cid;
+              }
+            );
+            mail.data.html = html;
+            callback();
           }
-          let cidCounter = 0;
-          html = (html || "").toString().replace(/(<img\b[^<>]{0,1024} src\s{0,20}=[\s"']{0,20})(data:([^;]+);[^"'>\s]+)/gi, (match, prefix, dataUri, mimeType) => {
-            let cid = crypto8.randomBytes(10).toString("hex") + "@localhost";
-            if (!mail.data.attachments) {
-              mail.data.attachments = [];
-            }
-            if (!Array.isArray(mail.data.attachments)) {
-              mail.data.attachments = [].concat(mail.data.attachments || []);
-            }
-            mail.data.attachments.push({
-              path: dataUri,
-              cid,
-              filename: "image-" + ++cidCounter + "." + mimeTypes.detectExtension(mimeType)
-            });
-            return prefix + "cid:" + cid;
-          });
-          mail.data.html = html;
-          callback();
-        });
+        );
       }
       set(key, value) {
         return this.meta.set(key, value);
@@ -7284,13 +7698,11 @@ var require_mailer = __commonJS({
 var require_data_stream = __commonJS({
   "node_modules/nodemailer/lib/smtp-connection/data-stream.js"(exports, module) {
     "use strict";
-    var stream = __require("stream");
-    var Transform2 = stream.Transform;
+    var { Transform: Transform2 } = __require("stream");
     var DataStream = class extends Transform2 {
       constructor(options) {
         super(options);
         this.options = options || {};
-        this._curLine = "";
         this.inByteCount = 0;
         this.outByteCount = 0;
         this.lastByte = false;
@@ -7299,7 +7711,7 @@ var require_data_stream = __commonJS({
        * Escapes dots
        */
       _transform(chunk, encoding, done) {
-        let chunks = [];
+        const chunks = [];
         let chunklen = 0;
         let i5, len, lastPos = 0;
         let buf;
@@ -7374,18 +7786,27 @@ var require_smtp_connection = __commonJS({
   "node_modules/nodemailer/lib/smtp-connection/index.js"(exports, module) {
     "use strict";
     var packageInfo = require_package();
-    var EventEmitter = __require("events").EventEmitter;
+    var { EventEmitter } = __require("events");
     var net = __require("net");
     var tls = __require("tls");
     var os3 = __require("os");
     var crypto8 = __require("crypto");
     var DataStream = require_data_stream();
-    var PassThrough2 = __require("stream").PassThrough;
+    var { PassThrough: PassThrough2 } = __require("stream");
     var shared = require_shared();
     var CONNECTION_TIMEOUT = 2 * 60 * 1e3;
     var SOCKET_TIMEOUT = 10 * 60 * 1e3;
     var GREETING_TIMEOUT = 30 * 1e3;
     var DNS_TIMEOUT = 30 * 1e3;
+    var TEARDOWN_NOOP = () => {
+    };
+    function decodeServerResponse(str2) {
+      if (!str2) {
+        return str2;
+      }
+      const utf8 = Buffer.from(str2, "binary").toString("utf8");
+      return utf8.includes("\uFFFD") ? str2 : utf8;
+    }
     var SMTPConnection = class extends EventEmitter {
       constructor(options) {
         super(options);
@@ -7401,19 +7822,18 @@ var require_smtp_connection = __commonJS({
         if (typeof this.options.secure === "undefined" && this.port === 465) {
           this.secureConnection = true;
         }
-        this.name = this.options.name || this._getHostname();
+        this.name = (this.options.name || this._getHostname()).toString().replace(/[\r\n]+/g, "");
         this.logger = shared.getLogger(this.options, {
           component: this.options.component || "smtp-connection",
           sid: this.id
         });
         this.customAuth = /* @__PURE__ */ new Map();
-        Object.keys(this.options.customAuth || {}).forEach((key) => {
-          let mapKey = (key || "").toString().trim().toUpperCase();
-          if (!mapKey) {
-            return;
+        for (const key of Object.keys(this.options.customAuth || {})) {
+          const mapKey = (key || "").toString().trim().toUpperCase();
+          if (mapKey) {
+            this.customAuth.set(mapKey, this.options.customAuth[key]);
           }
-          this.customAuth.set(mapKey, this.options.customAuth[key]);
-        });
+        }
         this.version = packageInfo.version;
         this.authenticated = false;
         this.destroyed = false;
@@ -7433,11 +7853,14 @@ var require_smtp_connection = __commonJS({
         this._connectionTimeout = false;
         this._destroyed = false;
         this._closing = false;
+        this._currentDataStream = false;
         this._onSocketData = (chunk) => this._onData(chunk);
         this._onSocketError = (error2) => this._onError(error2, "ESOCKET", false, "CONN");
         this._onSocketClose = () => this._onClose();
         this._onSocketEnd = () => this._onEnd();
         this._onSocketTimeout = () => this._onTimeout();
+        this._onConnectionSocketError = (err) => this._onConnectionError(err, "ESOCKET");
+        this._connectionAttemptId = 0;
       }
       /**
        * Creates a connection to a SMTP server and sets up connection
@@ -7468,15 +7891,9 @@ var require_smtp_connection = __commonJS({
         if (this.options.localAddress) {
           opts.localAddress = this.options.localAddress;
         }
-        let setupConnectionHandlers = () => {
-          this._connectionTimeout = setTimeout(() => {
-            this._onError("Connection timeout", "ETIMEDOUT", false, "CONN");
-          }, this.options.connectionTimeout || CONNECTION_TIMEOUT);
-          this._socket.on("error", this._onSocketError);
-        };
         if (this.options.connection) {
           this._socket = this.options.connection;
-          setupConnectionHandlers();
+          this._setupConnectionHandlers();
           if (this.secureConnection && !this.alreadySecured) {
             setImmediate(
               () => this._upgradeConnection((err) => {
@@ -7493,110 +7910,143 @@ var require_smtp_connection = __commonJS({
           return;
         } else if (this.options.socket) {
           this._socket = this.options.socket;
-          return shared.resolveHostname(opts, (err, resolved) => {
-            if (err) {
-              return setImmediate(() => this._onError(err, "EDNS", false, "CONN"));
-            }
-            this.logger.debug(
-              {
-                tnx: "dns",
-                source: opts.host,
-                resolved: resolved.host,
-                cached: !!resolved.cached
-              },
-              "Resolved %s as %s [cache %s]",
-              opts.host,
-              resolved.host,
-              resolved.cached ? "hit" : "miss"
-            );
-            Object.keys(resolved).forEach((key) => {
-              if (key.charAt(0) !== "_" && resolved[key]) {
-                opts[key] = resolved[key];
-              }
-            });
+          return this._resolveAndConnect(opts, (_resolved) => {
             try {
               this._socket.connect(this.port, this.host, () => {
                 this._socket.setKeepAlive(true);
+                if (this.secureConnection && !this.alreadySecured) {
+                  return this._upgradeConnection((err) => {
+                    if (err) {
+                      this._onError(new Error("Error initiating TLS - " + (err.message || err)), "ETLS", false, "CONN");
+                      return;
+                    }
+                    this._onConnect();
+                  });
+                }
                 this._onConnect();
               });
-              setupConnectionHandlers();
-            } catch (E) {
-              return setImmediate(() => this._onError(E, "ECONNECTION", false, "CONN"));
-            }
-          });
-        } else if (this.secureConnection) {
-          if (this.options.tls) {
-            Object.keys(this.options.tls).forEach((key) => {
-              opts[key] = this.options.tls[key];
-            });
-          }
-          if (this.servername && !opts.servername) {
-            opts.servername = this.servername;
-          }
-          return shared.resolveHostname(opts, (err, resolved) => {
-            if (err) {
-              return setImmediate(() => this._onError(err, "EDNS", false, "CONN"));
-            }
-            this.logger.debug(
-              {
-                tnx: "dns",
-                source: opts.host,
-                resolved: resolved.host,
-                cached: !!resolved.cached
-              },
-              "Resolved %s as %s [cache %s]",
-              opts.host,
-              resolved.host,
-              resolved.cached ? "hit" : "miss"
-            );
-            Object.keys(resolved).forEach((key) => {
-              if (key.charAt(0) !== "_" && resolved[key]) {
-                opts[key] = resolved[key];
-              }
-            });
-            try {
-              this._socket = tls.connect(opts, () => {
-                this._socket.setKeepAlive(true);
-                this._onConnect();
-              });
-              setupConnectionHandlers();
+              this._setupConnectionHandlers();
             } catch (E) {
               return setImmediate(() => this._onError(E, "ECONNECTION", false, "CONN"));
             }
           });
         } else {
-          return shared.resolveHostname(opts, (err, resolved) => {
-            if (err) {
-              return setImmediate(() => this._onError(err, "EDNS", false, "CONN"));
+          if (this.secureConnection) {
+            Object.assign(opts, this.options.tls || {});
+            if (this.servername && !opts.servername) {
+              opts.servername = this.servername;
             }
-            this.logger.debug(
-              {
-                tnx: "dns",
-                source: opts.host,
-                resolved: resolved.host,
-                cached: !!resolved.cached
-              },
-              "Resolved %s as %s [cache %s]",
-              opts.host,
-              resolved.host,
-              resolved.cached ? "hit" : "miss"
-            );
-            Object.keys(resolved).forEach((key) => {
-              if (key.charAt(0) !== "_" && resolved[key]) {
-                opts[key] = resolved[key];
-              }
-            });
-            try {
-              this._socket = net.connect(opts, () => {
-                this._socket.setKeepAlive(true);
-                this._onConnect();
-              });
-              setupConnectionHandlers();
-            } catch (E) {
-              return setImmediate(() => this._onError(E, "ECONNECTION", false, "CONN"));
-            }
+          }
+          return this._resolveAndConnect(opts, (resolved) => {
+            this._fallbackAddresses = (resolved._addresses || []).filter((addr) => addr !== opts.host);
+            this._connectOpts = Object.assign({}, opts);
+            this._connectToHost(opts, this.secureConnection);
           });
         }
+      }
+      /**
+       * Resolves the hostname and applies resolved values to opts,
+       * then calls the provided callback with the resolved data
+       *
+       * @param {Object} opts Connection options (modified in place)
+       * @param {Function} callback Called with resolved data on success
+       */
+      _resolveAndConnect(opts, callback) {
+        return shared.resolveHostname(opts, (err, resolved) => {
+          if (err) {
+            return setImmediate(() => this._onError(err, "EDNS", false, "CONN"));
+          }
+          this.logger.debug(
+            {
+              tnx: "dns",
+              source: opts.host,
+              resolved: resolved.host,
+              cached: !!resolved.cached
+            },
+            "Resolved %s as %s [cache %s]",
+            opts.host,
+            resolved.host,
+            resolved.cached ? "hit" : "miss"
+          );
+          for (const key of Object.keys(resolved)) {
+            if (key.charAt(0) !== "_" && resolved[key]) {
+              opts[key] = resolved[key];
+            }
+          }
+          callback(resolved);
+        });
+      }
+      /**
+       * Attempts to connect to the specified host address
+       *
+       * @param {Object} opts Connection options
+       * @param {Boolean} secure Whether to use TLS
+       */
+      _connectToHost(opts, secure) {
+        if (this._destroyed || this._closing) {
+          return;
+        }
+        this._connectionAttemptId++;
+        const currentAttemptId = this._connectionAttemptId;
+        const connectFn = secure ? tls.connect : net.connect;
+        try {
+          this._socket = connectFn(opts, () => {
+            if (this._connectionAttemptId !== currentAttemptId) {
+              return;
+            }
+            this._socket.setKeepAlive(true);
+            this._onConnect();
+          });
+          this._setupConnectionHandlers();
+        } catch (E) {
+          return setImmediate(() => this._onError(E, "ECONNECTION", false, "CONN"));
+        }
+      }
+      /**
+       * Sets up connection timeout and error handlers
+       */
+      _setupConnectionHandlers() {
+        this._connectionTimeout = setTimeout(() => {
+          this._onConnectionError("Connection timeout", "ETIMEDOUT");
+        }, this.options.connectionTimeout || CONNECTION_TIMEOUT);
+        this._socket.on("error", this._onConnectionSocketError);
+      }
+      /**
+       * Handles connection errors with fallback to alternative addresses
+       *
+       * @param {Error|String} err Error object or message
+       * @param {String} code Error code
+       */
+      _onConnectionError(err, code) {
+        clearTimeout(this._connectionTimeout);
+        const canFallback = this._fallbackAddresses && this._fallbackAddresses.length && this.stage === "init" && !this._destroyed;
+        if (!canFallback) {
+          this._onError(err, code, false, "CONN");
+          return;
+        }
+        const nextHost = this._fallbackAddresses.shift();
+        this.logger.info(
+          {
+            tnx: "network",
+            failedHost: this._connectOpts.host,
+            nextHost,
+            error: err.message || err
+          },
+          "Connection to %s failed, trying %s",
+          this._connectOpts.host,
+          nextHost
+        );
+        if (this._socket) {
+          try {
+            this._socket.removeListener("error", this._onConnectionSocketError);
+            this._socket.on("error", TEARDOWN_NOOP);
+            this._socket.destroy();
+          } catch (_E2) {
+          }
+          this._socket = null;
+        }
+        this._connectOpts.host = nextHost;
+        this._connectToHost(this._connectOpts, this.secureConnection);
       }
       /**
        * Sends QUIT
@@ -7616,10 +8066,7 @@ var require_smtp_connection = __commonJS({
           return;
         }
         this._closing = true;
-        let closeMethod = "end";
-        if (this.stage === "init") {
-          closeMethod = "destroy";
-        }
+        const closeMethod = this.stage === "init" ? "destroy" : "end";
         this.logger.debug(
           {
             tnx: "smtp"
@@ -7627,11 +8074,26 @@ var require_smtp_connection = __commonJS({
           'Closing connection to the server using "%s"',
           closeMethod
         );
-        let socket = this._socket && this._socket.socket || this._socket;
+        const socket = this._socket && this._socket.socket || this._socket;
+        if (this._currentDataStream) {
+          try {
+            this._currentDataStream.unpipe(this._socket);
+          } catch (_E2) {
+          }
+          this._currentDataStream = false;
+        }
         if (socket && !socket.destroyed) {
           try {
+            socket.setTimeout(0);
+            socket.removeListener("data", this._onSocketData);
+            socket.removeListener("timeout", this._onSocketTimeout);
+            socket.removeListener("close", this._onSocketClose);
+            socket.removeListener("end", this._onSocketEnd);
+            socket.removeListener("error", this._onSocketError);
+            socket.removeListener("error", this._onConnectionSocketError);
+            socket.on("error", TEARDOWN_NOOP);
             socket[closeMethod]();
-          } catch (E) {
+          } catch (_E2) {
           }
         }
         this._destroy();
@@ -7663,10 +8125,10 @@ var require_smtp_connection = __commonJS({
           }
         }
         if (this.customAuth.has(this._authMethod)) {
-          let handler2 = this.customAuth.get(this._authMethod);
+          const handler2 = this.customAuth.get(this._authMethod);
           let lastResponse;
           let returned = false;
-          let resolve = () => {
+          const resolve = () => {
             if (returned) {
               return;
             }
@@ -7684,14 +8146,14 @@ var require_smtp_connection = __commonJS({
             this.authenticated = true;
             callback(null, true);
           };
-          let reject = (err) => {
+          const reject = (err) => {
             if (returned) {
               return;
             }
             returned = true;
             callback(this._formatError(err, "EAUTH", lastResponse, "AUTH " + this._authMethod));
           };
-          let handlerResponse = handler2({
+          const handlerResponse = handler2({
             auth: this._auth,
             method: this._authMethod,
             extensions: [].concat(this._supportedExtensions),
@@ -7794,7 +8256,7 @@ var require_smtp_connection = __commonJS({
           });
         }
         let returned = false;
-        let callback = function() {
+        const callback = function() {
           if (returned) {
             return;
           }
@@ -7804,10 +8266,10 @@ var require_smtp_connection = __commonJS({
         if (typeof message.on === "function") {
           message.on("error", (err) => callback(this._formatError(err, "ESTREAM", false, "API")));
         }
-        let startTime = Date.now();
+        const startTime = Date.now();
         this._setEnvelope(envelope, (err, info) => {
           if (err) {
-            let stream2 = new PassThrough2();
+            const stream2 = new PassThrough2();
             if (typeof message.pipe === "function") {
               message.pipe(stream2);
             } else {
@@ -7816,8 +8278,8 @@ var require_smtp_connection = __commonJS({
             }
             return callback(err);
           }
-          let envelopeTime = Date.now();
-          let stream = this._createSendStream((err2, str2) => {
+          const envelopeTime = Date.now();
+          const stream = this._createSendStream((err2, str2) => {
             if (err2) {
               return callback(err2);
             }
@@ -7841,6 +8303,10 @@ var require_smtp_connection = __commonJS({
        * @param {Function} callback Callback to return once connection is reset
        */
       reset(callback) {
+        const isDestroyedMessage = this._isDestroyedMessage("reset");
+        if (isDestroyedMessage) {
+          return callback(this._formatError(isDestroyedMessage, "ECONNECTION", false, "API"));
+        }
         this._sendCommand("RSET");
         this._responseActions.push((str2) => {
           if (str2.charAt(0) !== "2") {
@@ -7880,6 +8346,9 @@ var require_smtp_connection = __commonJS({
         this._socket.removeListener("timeout", this._onSocketTimeout);
         this._socket.removeListener("close", this._onSocketClose);
         this._socket.removeListener("end", this._onSocketEnd);
+        this._socket.removeListener("error", this._onConnectionSocketError);
+        this._socket.removeListener("error", this._onSocketError);
+        this._socket.on("error", this._onSocketError);
         this._socket.on("data", this._onSocketData);
         this._socket.once("close", this._onSocketClose);
         this._socket.once("end", this._onSocketEnd);
@@ -7903,7 +8372,7 @@ var require_smtp_connection = __commonJS({
         if (this._destroyed || !chunk || !chunk.length) {
           return;
         }
-        let data2 = (chunk || "").toString("binary");
+        let data2 = chunk.toString("binary");
         let lines = (this._remainder + data2).split(/\r?\n/);
         let lastline;
         this._remainder = lines.pop();
@@ -7939,7 +8408,12 @@ var require_smtp_connection = __commonJS({
           return;
         }
         err = this._formatError(err, type2, data2, command5);
-        this.logger.error(data2, err.message);
+        const transientCodes = ["ETIMEDOUT", "ESOCKET", "ECONNECTION"];
+        if (transientCodes.includes(err.code)) {
+          this.logger.warn(data2, err.message);
+        } else {
+          this.logger.error(data2, err.message);
+        }
         this.emit("error", err);
         this.close();
       }
@@ -7957,7 +8431,7 @@ var require_smtp_connection = __commonJS({
           err.response = response;
           err.message += ": " + response;
         }
-        let responseCode = typeof response === "string" && Number((response.match(/^\d+/) || [])[0]) || false;
+        const responseCode = typeof response === "string" && Number((response.match(/^\d+/) || [])[0]) || false;
         if (responseCode) {
           err.responseCode = responseCode;
         }
@@ -7974,15 +8448,15 @@ var require_smtp_connection = __commonJS({
       _onClose() {
         let serverResponse = false;
         if (this._remainder && this._remainder.trim()) {
+          this.lastServerResponse = serverResponse = decodeServerResponse(this._remainder.trim());
           if (this.options.debug || this.options.transactionLog) {
             this.logger.debug(
               {
                 tnx: "server"
               },
-              this._remainder.replace(/\r?\n$/, "")
+              serverResponse
             );
           }
-          this.lastServerResponse = serverResponse = this._remainder.trim();
         }
         this.logger.info(
           {
@@ -8006,7 +8480,7 @@ var require_smtp_connection = __commonJS({
        */
       _onEnd() {
         if (this._socket && !this._socket.destroyed) {
-          this._socket.destroy();
+          this._socket.end();
         }
       }
       /**
@@ -8025,6 +8499,7 @@ var require_smtp_connection = __commonJS({
           return;
         }
         this._destroyed = true;
+        this.destroyed = true;
         this.emit("end");
       }
       /**
@@ -8034,30 +8509,38 @@ var require_smtp_connection = __commonJS({
        *        has been secured
        */
       _upgradeConnection(callback) {
+        this._remainder = "";
+        this._responseQueue = [];
         this._socket.removeListener("data", this._onSocketData);
         this._socket.removeListener("timeout", this._onSocketTimeout);
-        let socketPlain = this._socket;
-        let opts = {
-          socket: this._socket,
-          host: this.host
-        };
-        Object.keys(this.options.tls || {}).forEach((key) => {
-          opts[key] = this.options.tls[key];
-        });
+        const socketPlain = this._socket;
+        const opts = Object.assign(
+          {
+            socket: this._socket,
+            host: this.host
+          },
+          this.options.tls || {}
+        );
         if (this.servername && !opts.servername) {
           opts.servername = this.servername;
         }
+        const removePlainSocketListeners = () => {
+          socketPlain.removeListener("close", this._onSocketClose);
+          socketPlain.removeListener("end", this._onSocketEnd);
+          socketPlain.removeListener("error", this._onSocketError);
+          socketPlain.removeListener("error", this._onConnectionSocketError);
+        };
         this.upgrading = true;
         try {
           this._socket = tls.connect(opts, () => {
             this.secure = true;
             this.upgrading = false;
             this._socket.on("data", this._onSocketData);
-            socketPlain.removeListener("close", this._onSocketClose);
-            socketPlain.removeListener("end", this._onSocketEnd);
+            removePlainSocketListeners();
             return callback(null, true);
           });
         } catch (err) {
+          removePlainSocketListeners();
           return callback(err);
         }
         this._socket.on("error", this._onSocketError);
@@ -8069,15 +8552,19 @@ var require_smtp_connection = __commonJS({
       }
       /**
        * Processes queued responses from the server
-       *
-       * @param {Boolean} force If true, ignores _processing flag
        */
       _processResponse() {
         if (!this._responseQueue.length) {
           return false;
         }
-        let str2 = this.lastServerResponse = (this._responseQueue.shift() || "").toString();
+        const raw = (this._responseQueue.shift() || "").toString();
+        if (!raw.trim()) {
+          setImmediate(() => this._processResponse());
+          return;
+        }
+        let str2 = this.lastServerResponse = decodeServerResponse(raw);
         if (/^\d+-/.test(str2.split("\n").pop())) {
+          this._responseQueue.unshift(raw);
           return;
         }
         if (this.options.debug || this.options.transactionLog) {
@@ -8088,10 +8575,7 @@ var require_smtp_connection = __commonJS({
             str2.replace(/\r?\n$/, "")
           );
         }
-        if (!str2.trim()) {
-          setImmediate(() => this._processResponse());
-        }
-        let action = this._responseActions.shift();
+        const action = this._responseActions.shift();
         if (typeof action === "function") {
           action.call(this, str2);
           setImmediate(() => this._processResponse());
@@ -8132,7 +8616,7 @@ var require_smtp_connection = __commonJS({
        *        {from:{address:'...',name:'...'}, to:[address:'...',name:'...']}
        */
       _setEnvelope(envelope, callback) {
-        let args = [];
+        const args = [];
         let useSmtpUtf8 = false;
         this._envelope = envelope || {};
         this._envelope.from = (this._envelope.from && this._envelope.from.address || this._envelope.from || "").toString().trim();
@@ -8154,7 +8638,7 @@ var require_smtp_connection = __commonJS({
             useSmtpUtf8 = true;
           }
         }
-        this._envelope.rcptQueue = JSON.parse(JSON.stringify(this._envelope.to || []));
+        this._envelope.rcptQueue = [].concat(this._envelope.to || []);
         this._envelope.rejected = [];
         this._envelope.rejectedErrors = [];
         this._envelope.accepted = [];
@@ -8163,6 +8647,18 @@ var require_smtp_connection = __commonJS({
             this._envelope.dsn = this._setDsnEnvelope(this._envelope.dsn);
           } catch (err) {
             return callback(this._formatError("Invalid DSN " + err.message, "EENVELOPE", false, "API"));
+          }
+        }
+        if (this._envelope.requireTLSExtensionEnabled) {
+          if (!this.secure) {
+            return callback(
+              this._formatError("REQUIRETLS can only be used over TLS connections (RFC 8689)", "EREQUIRETLS", false, "MAIL FROM")
+            );
+          }
+          if (!this._supportedExtensions.includes("REQUIRETLS")) {
+            return callback(
+              this._formatError("Server does not support REQUIRETLS extension (RFC 8689)", "EREQUIRETLS", false, "MAIL FROM")
+            );
           }
         }
         this._responseActions.push((str2) => {
@@ -8177,7 +8673,10 @@ var require_smtp_connection = __commonJS({
           this._using8BitMime = true;
         }
         if (this._envelope.size && this._supportedExtensions.includes("SIZE")) {
-          args.push("SIZE=" + this._envelope.size);
+          const sizeValue = Number(this._envelope.size) || 0;
+          if (sizeValue > 0) {
+            args.push("SIZE=" + sizeValue);
+          }
         }
         if (this._envelope.dsn && this._supportedExtensions.includes("DSN")) {
           if (this._envelope.dsn.ret) {
@@ -8186,6 +8685,9 @@ var require_smtp_connection = __commonJS({
           if (this._envelope.dsn.envid) {
             args.push("ENVID=" + shared.encodeXText(this._envelope.dsn.envid));
           }
+        }
+        if (this._envelope.requireTLSExtensionEnabled) {
+          args.push("REQUIRETLS");
         }
         this._sendCommand("MAIL FROM:<" + this._envelope.from + ">" + (args.length ? " " + args.join(" ") : ""));
       }
@@ -8206,16 +8708,16 @@ var require_smtp_connection = __commonJS({
         if (ret && !["FULL", "HDRS"].includes(ret)) {
           throw new Error("ret: " + JSON.stringify(ret));
         }
-        let envid = (params.envid || params.id || "").toString() || null;
+        const envid = (params.envid || params.id || "").toString() || null;
         let notify = params.notify || null;
         if (notify) {
           if (typeof notify === "string") {
             notify = notify.split(",");
           }
           notify = notify.map((n3) => n3.trim().toUpperCase());
-          let validNotify = ["NEVER", "SUCCESS", "FAILURE", "DELAY"];
-          let invaliNotify = notify.filter((n3) => !validNotify.includes(n3));
-          if (invaliNotify.length || notify.length > 1 && notify.includes("NEVER")) {
+          const validNotify = ["NEVER", "SUCCESS", "FAILURE", "DELAY"];
+          const invalidNotify = notify.filter((n3) => !validNotify.includes(n3));
+          if (invalidNotify.length || notify.length > 1 && notify.includes("NEVER")) {
             throw new Error("notify: " + JSON.stringify(notify.join(",")));
           }
           notify = notify.join(",");
@@ -8232,7 +8734,7 @@ var require_smtp_connection = __commonJS({
         };
       }
       _getDsnRcptToArgs() {
-        let args = [];
+        const args = [];
         if (this._envelope.dsn && this._supportedExtensions.includes("DSN")) {
           if (this._envelope.dsn.notify) {
             args.push("NOTIFY=" + shared.encodeXText(this._envelope.dsn.notify));
@@ -8244,11 +8746,10 @@ var require_smtp_connection = __commonJS({
         return args.length ? " " + args.join(" ") : "";
       }
       _createSendStream(callback) {
-        let dataStream = new DataStream();
-        let logStream;
+        const dataStream = new DataStream();
         if (this.options.lmtp) {
           this._envelope.accepted.forEach((recipient, i5) => {
-            let final = i5 === this._envelope.accepted.length - 1;
+            const final = i5 === this._envelope.accepted.length - 1;
             this._responseActions.push((str2) => {
               this._actionLMTPStream(recipient, final, str2, callback);
             });
@@ -8258,11 +8759,12 @@ var require_smtp_connection = __commonJS({
             this._actionSMTPStream(str2, callback);
           });
         }
+        this._currentDataStream = dataStream;
         dataStream.pipe(this._socket, {
           end: false
         });
         if (this.options.debug) {
-          logStream = new PassThrough2();
+          const logStream = new PassThrough2();
           logStream.on("readable", () => {
             let chunk;
             while (chunk = logStream.read()) {
@@ -8277,6 +8779,9 @@ var require_smtp_connection = __commonJS({
           dataStream.pipe(logStream);
         }
         dataStream.once("end", () => {
+          if (this._currentDataStream === dataStream) {
+            this._currentDataStream = false;
+          }
           this.logger.info(
             {
               tnx: "message",
@@ -8341,7 +8846,12 @@ var require_smtp_connection = __commonJS({
         }
         if (str2.charAt(0) !== "2") {
           if (this.options.requireTLS) {
-            this._onError(new Error("EHLO failed but HELO does not support required STARTTLS. response=" + str2), "ECONNECTION", str2, "EHLO");
+            this._onError(
+              new Error("EHLO failed but HELO does not support required STARTTLS. response=" + str2),
+              "ECONNECTION",
+              str2,
+              "EHLO"
+            );
             return;
           }
           this._responseActions.push(this._actionHELO);
@@ -8362,6 +8872,9 @@ var require_smtp_connection = __commonJS({
         }
         if (/[ -]8BITMIME\b/im.test(str2)) {
           this._supportedExtensions.push("8BITMIME");
+        }
+        if (/[ -]REQUIRETLS\b/im.test(str2)) {
+          this._supportedExtensions.push("REQUIRETLS");
         }
         if (/[ -]PIPELINING\b/im.test(str2)) {
           this._supportedExtensions.push("PIPELINING");
@@ -8475,16 +8988,16 @@ var require_smtp_connection = __commonJS({
        * @param {String} str Message from the server
        */
       _actionAUTH_CRAM_MD5(str2, callback) {
-        let challengeMatch = str2.match(/^334\s+(.+)$/);
-        let challengeString = "";
+        const challengeMatch = str2.match(/^334\s+(.+)$/);
         if (!challengeMatch) {
-          return callback(this._formatError("Invalid login sequence while waiting for server challenge string", "EAUTH", str2, "AUTH CRAM-MD5"));
-        } else {
-          challengeString = challengeMatch[1];
+          return callback(
+            this._formatError("Invalid login sequence while waiting for server challenge string", "EAUTH", str2, "AUTH CRAM-MD5")
+          );
         }
-        let base64decoded = Buffer.from(challengeString, "base64").toString("ascii"), hmacMD5 = crypto8.createHmac("md5", this._auth.credentials.pass);
+        const base64decoded = Buffer.from(challengeMatch[1], "base64").toString("ascii");
+        const hmacMD5 = crypto8.createHmac("md5", this._auth.credentials.pass);
         hmacMD5.update(base64decoded);
-        let prepended = this._auth.credentials.user + " " + hmacMD5.digest("hex");
+        const prepended = this._auth.credentials.user + " " + hmacMD5.digest("hex");
         this._responseActions.push((str3) => {
           this._actionAUTH_CRAM_MD5_PASS(str3, callback);
         });
@@ -8591,37 +9104,23 @@ var require_smtp_connection = __commonJS({
        * @param {String} str Message from the server
        */
       _actionMAIL(str2, callback) {
-        let message, curRecipient;
         if (Number(str2.charAt(0)) !== 2) {
-          if (this._usingSmtpUtf8 && /^550 /.test(str2) && /[\x80-\uFFFF]/.test(this._envelope.from)) {
-            message = "Internationalized mailbox name not allowed";
-          } else {
-            message = "Mail command failed";
-          }
+          const message = this._usingSmtpUtf8 && /^550 /.test(str2) && /[\x80-\uFFFF]/.test(this._envelope.from) ? "Internationalized mailbox name not allowed" : "Mail command failed";
           return callback(this._formatError(message, "EENVELOPE", str2, "MAIL FROM"));
         }
         if (!this._envelope.rcptQueue.length) {
           return callback(this._formatError("Can't send mail - no recipients defined", "EENVELOPE", false, "API"));
-        } else {
-          this._recipientQueue = [];
-          if (this._supportedExtensions.includes("PIPELINING")) {
-            while (this._envelope.rcptQueue.length) {
-              curRecipient = this._envelope.rcptQueue.shift();
-              this._recipientQueue.push(curRecipient);
-              this._responseActions.push((str3) => {
-                this._actionRCPT(str3, callback);
-              });
-              this._sendCommand("RCPT TO:<" + curRecipient + ">" + this._getDsnRcptToArgs());
-            }
-          } else {
-            curRecipient = this._envelope.rcptQueue.shift();
-            this._recipientQueue.push(curRecipient);
-            this._responseActions.push((str3) => {
-              this._actionRCPT(str3, callback);
-            });
-            this._sendCommand("RCPT TO:<" + curRecipient + ">" + this._getDsnRcptToArgs());
-          }
         }
+        this._recipientQueue = [];
+        const usePipelining = this._supportedExtensions.includes("PIPELINING");
+        do {
+          const curRecipient = this._envelope.rcptQueue.shift();
+          this._recipientQueue.push(curRecipient);
+          this._responseActions.push((str3) => {
+            this._actionRCPT(str3, callback);
+          });
+          this._sendCommand("RCPT TO:<" + curRecipient + ">" + this._getDsnRcptToArgs());
+        } while (usePipelining && this._envelope.rcptQueue.length);
       }
       /**
        * Handle response for a RCPT TO: command
@@ -8629,13 +9128,10 @@ var require_smtp_connection = __commonJS({
        * @param {String} str Message from the server
        */
       _actionRCPT(str2, callback) {
-        let message, err, curRecipient = this._recipientQueue.shift();
+        let err;
+        const curRecipient = this._recipientQueue.shift();
         if (Number(str2.charAt(0)) !== 2) {
-          if (this._usingSmtpUtf8 && /^553 /.test(str2) && /[\x80-\uFFFF]/.test(curRecipient)) {
-            message = "Internationalized mailbox name not allowed";
-          } else {
-            message = "Recipient command failed";
-          }
+          const message = this._usingSmtpUtf8 && /^553 /.test(str2) && /[\x80-\uFFFF]/.test(curRecipient) ? "Internationalized mailbox name not allowed" : "Recipient command failed";
           this._envelope.rejected.push(curRecipient);
           err = this._formatError(message, "EENVELOPE", str2, "RCPT TO");
           err.recipient = curRecipient;
@@ -8656,12 +9152,12 @@ var require_smtp_connection = __commonJS({
             return callback(err);
           }
         } else if (this._envelope.rcptQueue.length) {
-          curRecipient = this._envelope.rcptQueue.shift();
-          this._recipientQueue.push(curRecipient);
+          const nextRecipient = this._envelope.rcptQueue.shift();
+          this._recipientQueue.push(nextRecipient);
           this._responseActions.push((str3) => {
             this._actionRCPT(str3, callback);
           });
-          this._sendCommand("RCPT TO:<" + curRecipient + ">" + this._getDsnRcptToArgs());
+          this._sendCommand("RCPT TO:<" + nextRecipient + ">" + this._getDsnRcptToArgs());
         }
       }
       /**
@@ -8673,7 +9169,7 @@ var require_smtp_connection = __commonJS({
         if (!/^[23]/.test(str2)) {
           return callback(this._formatError("Data command failed", "EENVELOPE", str2, "DATA"));
         }
-        let response = {
+        const response = {
           accepted: this._envelope.accepted,
           rejected: this._envelope.rejected
         };
@@ -8694,9 +9190,8 @@ var require_smtp_connection = __commonJS({
       _actionSMTPStream(str2, callback) {
         if (Number(str2.charAt(0)) !== 2) {
           return callback(this._formatError("Message failed", "EMESSAGE", str2, "DATA"));
-        } else {
-          return callback(null, str2);
         }
+        return callback(null, str2);
       }
       /**
        * Handle response for a DATA stream
@@ -8771,7 +9266,7 @@ var require_smtp_connection = __commonJS({
         let defaultHostname;
         try {
           defaultHostname = os3.hostname() || "";
-        } catch (err) {
+        } catch (_err) {
           defaultHostname = "localhost";
         }
         if (!defaultHostname || defaultHostname.indexOf(".") < 0) {
@@ -8791,20 +9286,23 @@ var require_smtp_connection = __commonJS({
 var require_xoauth2 = __commonJS({
   "node_modules/nodemailer/lib/xoauth2/index.js"(exports, module) {
     "use strict";
-    var Stream = __require("stream").Stream;
+    var { Stream } = __require("stream");
     var nmfetch = require_fetch();
     var crypto8 = __require("crypto");
     var shared = require_shared();
+    var errors = require_errors();
     var XOAuth2 = class extends Stream {
       constructor(options, logger28) {
         super();
         this.options = options || {};
         if (options && options.serviceClient) {
           if (!options.privateKey || !options.user) {
-            setImmediate(() => this.emit("error", new Error('Options "privateKey" and "user" are required for service account!')));
+            const err = new Error('Options "privateKey" and "user" are required for service account!');
+            err.code = errors.EOAUTH2;
+            setImmediate(() => this.emit("error", err));
             return;
           }
-          let serviceRequestTimeout = Math.min(Math.max(Number(this.options.serviceRequestTimeout) || 0, 0), 3600);
+          const serviceRequestTimeout = Math.min(Math.max(Number(this.options.serviceRequestTimeout) || 0, 0), 3600);
           this.options.serviceRequestTimeout = serviceRequestTimeout || 5 * 60;
         }
         this.logger = shared.getLogger(
@@ -8823,9 +9321,11 @@ var require_xoauth2 = __commonJS({
         if (this.options.expires && Number(this.options.expires)) {
           this.expires = this.options.expires;
         } else {
-          let timeout = Math.max(Number(this.options.timeout) || 0, 0);
+          const timeout = Math.max(Number(this.options.timeout) || 0, 0);
           this.expires = timeout && Date.now() + timeout * 1e3 || 0;
         }
+        this.renewing = false;
+        this.renewalQueue = [];
       }
       /**
        * Returns or generates (if previous has expired) a XOAuth2 token
@@ -8835,13 +9335,55 @@ var require_xoauth2 = __commonJS({
        */
       getToken(renew, callback) {
         if (!renew && this.accessToken && (!this.expires || this.expires > Date.now())) {
+          this.logger.debug(
+            {
+              tnx: "OAUTH2",
+              user: this.options.user,
+              action: "reuse"
+            },
+            "Reusing existing access token for %s",
+            this.options.user
+          );
           return callback(null, this.accessToken);
         }
-        let generateCallback = (...args) => {
-          if (args[0]) {
+        if (!this.provisionCallback && !this.options.refreshToken && !this.options.serviceClient) {
+          if (this.accessToken) {
+            this.logger.debug(
+              {
+                tnx: "OAUTH2",
+                user: this.options.user,
+                action: "reuse"
+              },
+              "Reusing existing access token (no refresh capability) for %s",
+              this.options.user
+            );
+            return callback(null, this.accessToken);
+          }
+          this.logger.error(
+            {
+              tnx: "OAUTH2",
+              user: this.options.user,
+              action: "renew"
+            },
+            "Cannot renew access token for %s: No refresh mechanism available",
+            this.options.user
+          );
+          const err = new Error("Can't create new access token for user");
+          err.code = errors.EOAUTH2;
+          return callback(err);
+        }
+        if (this.renewing) {
+          return this.renewalQueue.push({ renew, callback });
+        }
+        this.renewing = true;
+        const generateCallback = (err, accessToken) => {
+          this.renewalQueue.forEach((item) => item.callback(err, accessToken));
+          this.renewalQueue = [];
+          this.renewing = false;
+          if (err) {
             this.logger.error(
               {
-                err: args[0],
+                err,
                 tnx: "OAUTH2",
                 user: this.options.user,
                 action: "renew"
@@ -8860,7 +9402,7 @@ var require_xoauth2 = __commonJS({
               this.options.user
             );
           }
-          callback(...args);
+          callback(err, accessToken);
         };
         if (this.provisionCallback) {
           this.provisionCallback(this.options.user, !!renew, (err, accessToken, expires) => {
@@ -8901,8 +9443,8 @@ var require_xoauth2 = __commonJS({
         let urlOptions;
         let loggedUrlOptions;
         if (this.options.serviceClient) {
-          let iat = Math.floor(Date.now() / 1e3);
-          let tokenData = {
+          const iat = Math.floor(Date.now() / 1e3);
+          const tokenData = {
             iss: this.options.serviceClient,
             scope: this.options.scope || "https://mail.google.com/",
             sub: this.options.user,
@@ -8913,8 +9455,10 @@ var require_xoauth2 = __commonJS({
           let token;
           try {
             token = this.jwtSignRS256(tokenData);
-          } catch (err) {
-            return callback(new Error("Can't generate token. Check your auth options"));
+          } catch (_err) {
+            const err = new Error("Can't generate token. Check your auth options");
+            err.code = errors.EOAUTH2;
+            return callback(err);
           }
           urlOptions = {
             grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
@@ -8926,7 +9470,9 @@ var require_xoauth2 = __commonJS({
           };
         } else {
           if (!this.options.refreshToken) {
-            return callback(new Error("Can't create new access token for user"));
+            const err = new Error("Can't create new access token for user");
+            err.code = errors.EOAUTH2;
+            return callback(err);
           }
           urlOptions = {
             client_id: this.options.clientId || "",
@@ -8941,10 +9487,8 @@ var require_xoauth2 = __commonJS({
             grant_type: "refresh_token"
           };
         }
-        Object.keys(this.options.customParams).forEach((key) => {
-          urlOptions[key] = this.options.customParams[key];
-          loggedUrlOptions[key] = this.options.customParams[key];
-        });
+        Object.assign(urlOptions, this.options.customParams);
+        Object.assign(loggedUrlOptions, this.options.customParams);
         this.logger.debug(
           {
             tnx: "OAUTH2",
@@ -8974,16 +9518,14 @@ var require_xoauth2 = __commonJS({
               "Response: %s",
               (body || "").toString()
             );
-            return callback(new Error("Invalid authentication response"));
+            const err2 = new Error("Invalid authentication response");
+            err2.code = errors.EOAUTH2;
+            return callback(err2);
           }
-          let logData = {};
-          Object.keys(data2).forEach((key) => {
-            if (key !== "access_token") {
-              logData[key] = data2[key];
-            } else {
-              logData[key] = (data2[key] || "").toString().substr(0, 6) + "...";
-            }
-          });
+          const logData = Object.assign({}, data2);
+          if (logData.access_token) {
+            logData.access_token = (logData.access_token || "").toString().substr(0, 6) + "...";
+          }
           this.logger.debug(
             {
               tnx: "OAUTH2",
@@ -9001,13 +9543,17 @@ var require_xoauth2 = __commonJS({
             if (data2.error_uri) {
               errorMessage += " (" + data2.error_uri + ")";
             }
-            return callback(new Error(errorMessage));
+            const err2 = new Error(errorMessage);
+            err2.code = errors.EOAUTH2;
+            return callback(err2);
           }
           if (data2.access_token) {
             this.updateToken(data2.access_token, data2.expires_in);
             return callback(null, this.accessToken);
           }
-          return callback(new Error("No access token"));
+          const err = new Error("No access token");
+          err.code = errors.EOAUTH2;
+          return callback(err);
         });
       }
       /**
@@ -9017,7 +9563,7 @@ var require_xoauth2 = __commonJS({
        * @return {String} Base64 encoded token for IMAP or SMTP login
        */
       buildXOAuth2Token(accessToken) {
-        let authData = ["user=" + (this.options.user || ""), "auth=Bearer " + (accessToken || this.accessToken), "", ""];
+        const authData = ["user=" + (this.options.user || ""), "auth=Bearer " + (accessToken || this.accessToken), "", ""];
         return Buffer.from(authData.join(""), "utf-8").toString("base64");
       }
       /**
@@ -9034,14 +9580,18 @@ var require_xoauth2 = __commonJS({
        */
       postRequest(url, payload2, params, callback) {
         let returned = false;
-        let chunks = [];
+        const chunks = [];
         let chunklen = 0;
-        let req = nmfetch(url, {
+        const fetchOptions = {
           method: "post",
           headers: params.customHeaders,
           body: payload2,
           allowErrorResponse: true
-        });
+        };
+        if (/^https:/i.test(url)) {
+          fetchOptions.tls = Object.assign({ rejectUnauthorized: true }, params.tls || {});
+        }
+        const req = nmfetch(url, fetchOptions);
         req.on("readable", () => {
           let chunk;
           while ((chunk = req.read()) !== null) {
@@ -9084,7 +9634,7 @@ var require_xoauth2 = __commonJS({
        */
       jwtSignRS256(payload2) {
         payload2 = ['{"alg":"RS256","typ":"JWT"}', JSON.stringify(payload2)].map((val) => this.toBase64URL(val)).join(".");
-        let signature = crypto8.createSign("RSA-SHA256").update(payload2).sign(this.options.privateKey);
+        const signature = crypto8.createSign("RSA-SHA256").update(payload2).sign(this.options.privateKey);
         return payload2 + "." + this.toBase64URL(signature);
       }
     };
@@ -9099,6 +9649,7 @@ var require_pool_resource = __commonJS({
     var SMTPConnection = require_smtp_connection();
     var assign = require_shared().assign;
     var XOAuth2 = require_xoauth2();
+    var errors = require_errors();
     var EventEmitter = __require("events");
     var PoolResource = class extends EventEmitter {
       constructor(pool) {
@@ -9109,7 +9660,7 @@ var require_pool_resource = __commonJS({
         if (this.options.auth) {
           switch ((this.options.auth.type || "").toString().toUpperCase()) {
             case "OAUTH2": {
-              let oauth2 = new XOAuth2(this.options.auth, this.logger);
+              const oauth2 = new XOAuth2(this.options.auth, this.logger);
               oauth2.provisionCallback = this.pool.mailer && this.pool.mailer.get("oauth2_provision_cb") || oauth2.provisionCallback;
               this.auth = {
                 type: "OAUTH2",
@@ -9170,10 +9721,7 @@ var require_pool_resource = __commonJS({
               options.host || "",
               options.port || ""
             );
-            options = assign(false, options);
-            Object.keys(socketOptions).forEach((key) => {
-              options[key] = socketOptions[key];
-            });
+            options = Object.assign(assign(false, options), socketOptions);
           }
           this.connection = new SMTPConnection(options);
           this.connection.once("error", (err2) => {
@@ -9190,19 +9738,19 @@ var require_pool_resource = __commonJS({
               return;
             }
             returned = true;
-            let timer = setTimeout(() => {
+            const timer = setTimeout(() => {
               if (returned) {
                 return;
               }
-              let err2 = new Error("Unexpected socket close");
+              const err2 = new Error("Unexpected socket close");
               if (this.connection && this.connection._socket && this.connection._socket.upgrading) {
-                err2.code = "ETLS";
+                err2.code = errors.ETLS;
               }
               callback(err2);
             }, 1e3);
             try {
               timer.unref();
-            } catch (E) {
+            } catch (_E2) {
             }
           });
           this.connection.connect(() => {
@@ -9246,9 +9794,9 @@ var require_pool_resource = __commonJS({
             return this.send(mail, callback);
           });
         }
-        let envelope = mail.message.getEnvelope();
-        let messageId = mail.message.messageId();
-        let recipients = [].concat(envelope.to || []);
+        const envelope = mail.message.getEnvelope();
+        const messageId = mail.message.messageId();
+        const recipients = [].concat(envelope.to || []);
         if (recipients.length > 3) {
           recipients.push("...and " + recipients.splice(2).length + " more");
         }
@@ -9266,6 +9814,9 @@ var require_pool_resource = __commonJS({
         if (mail.data.dsn) {
           envelope.dsn = mail.data.dsn;
         }
+        if (mail.data.requireTLSExtensionEnabled) {
+          envelope.requireTLSExtensionEnabled = mail.data.requireTLSExtensionEnabled;
+        }
         this.connection.send(envelope, mail.message.createReadStream(), (err, info) => {
           this.messages++;
           if (err) {
@@ -9279,10 +9830,9 @@ var require_pool_resource = __commonJS({
           };
           info.messageId = messageId;
           setImmediate(() => {
-            let err2;
             if (this.messages >= this.options.maxMessages) {
-              err2 = new Error("Resource exhausted");
-              err2.code = "EMAXLIMIT";
+              const err2 = new Error("Resource exhausted");
+              err2.code = errors.EMAXLIMIT;
               this.connection.close();
               this.emit("error", err2);
             } else {
@@ -9318,177 +9868,294 @@ var require_services = __commonJS({
   "node_modules/nodemailer/lib/well-known/services.json"(exports, module) {
     module.exports = {
       "1und1": {
+        description: "1&1 Mail (German hosting provider)",
         host: "smtp.1und1.de",
         port: 465,
         secure: true,
         authMethod: "LOGIN"
       },
+      "126": {
+        description: "126 Mail (NetEase)",
+        host: "smtp.126.com",
+        port: 465,
+        secure: true
+      },
+      "163": {
+        description: "163 Mail (NetEase)",
+        host: "smtp.163.com",
+        port: 465,
+        secure: true
+      },
       Aliyun: {
+        description: "Alibaba Cloud Mail",
         domains: ["aliyun.com"],
         host: "smtp.aliyun.com",
         port: 465,
         secure: true
       },
+      AliyunQiye: {
+        description: "Alibaba Cloud Enterprise Mail",
+        host: "smtp.qiye.aliyun.com",
+        port: 465,
+        secure: true
+      },
       AOL: {
+        description: "AOL Mail",
         domains: ["aol.com"],
         host: "smtp.aol.com",
         port: 587
       },
+      Aruba: {
+        description: "Aruba PEC (Italian email provider)",
+        domains: ["aruba.it", "pec.aruba.it"],
+        aliases: ["Aruba PEC"],
+        host: "smtps.aruba.it",
+        port: 465,
+        secure: true,
+        authMethod: "LOGIN"
+      },
       Bluewin: {
+        description: "Bluewin (Swiss email provider)",
         host: "smtpauths.bluewin.ch",
         domains: ["bluewin.ch"],
         port: 465
       },
+      BOL: {
+        description: "BOL Mail (Brazilian provider)",
+        domains: ["bol.com.br"],
+        host: "smtp.bol.com.br",
+        port: 587,
+        requireTLS: true
+      },
       DebugMail: {
+        description: "DebugMail (email testing service)",
         host: "debugmail.io",
         port: 25
       },
+      Disroot: {
+        description: "Disroot (privacy-focused provider)",
+        domains: ["disroot.org"],
+        host: "disroot.org",
+        port: 587,
+        secure: false,
+        authMethod: "LOGIN"
+      },
       DynectEmail: {
+        description: "Dyn Email Delivery",
         aliases: ["Dynect"],
         host: "smtp.dynect.net",
         port: 25
       },
+      ElasticEmail: {
+        description: "Elastic Email",
+        aliases: ["Elastic Email"],
+        host: "smtp.elasticemail.com",
+        port: 465,
+        secure: true
+      },
       Ethereal: {
+        description: "Ethereal Email (email testing service)",
         aliases: ["ethereal.email"],
         host: "smtp.ethereal.email",
         port: 587
       },
       FastMail: {
+        description: "FastMail",
         domains: ["fastmail.fm"],
         host: "smtp.fastmail.com",
         port: 465,
         secure: true
       },
-      "Forward Email": {
-        aliases: ["FE", "ForwardEmail"],
-        domains: ["forwardemail.net"],
-        host: "smtp.forwardemail.net",
-        port: 465,
-        secure: true
-      },
       "Feishu Mail": {
+        description: "Feishu Mail (Lark)",
         aliases: ["Feishu", "FeishuMail"],
         domains: ["www.feishu.cn"],
         host: "smtp.feishu.cn",
         port: 465,
         secure: true
       },
+      "Forward Email": {
+        description: "Forward Email (email forwarding service)",
+        aliases: ["FE", "ForwardEmail"],
+        domains: ["forwardemail.net"],
+        host: "smtp.forwardemail.net",
+        port: 465,
+        secure: true
+      },
       GandiMail: {
+        description: "Gandi Mail",
         aliases: ["Gandi", "Gandi Mail"],
         host: "mail.gandi.net",
         port: 587
       },
       Gmail: {
+        description: "Gmail",
         aliases: ["Google Mail"],
         domains: ["gmail.com", "googlemail.com"],
         host: "smtp.gmail.com",
         port: 465,
         secure: true
       },
+      GmailWorkspace: {
+        description: "Gmail Workspace",
+        aliases: ["Google Workspace Mail"],
+        host: "smtp-relay.gmail.com",
+        port: 465,
+        secure: true
+      },
+      GMX: {
+        description: "GMX Mail",
+        domains: ["gmx.com", "gmx.net", "gmx.de"],
+        host: "mail.gmx.com",
+        port: 587
+      },
       Godaddy: {
+        description: "GoDaddy Email (US)",
         host: "smtpout.secureserver.net",
         port: 25
       },
       GodaddyAsia: {
+        description: "GoDaddy Email (Asia)",
         host: "smtp.asia.secureserver.net",
         port: 25
       },
       GodaddyEurope: {
+        description: "GoDaddy Email (Europe)",
         host: "smtp.europe.secureserver.net",
         port: 25
       },
       "hot.ee": {
+        description: "Hot.ee (Estonian email provider)",
         host: "mail.hot.ee"
       },
       Hotmail: {
+        description: "Outlook.com / Hotmail",
         aliases: ["Outlook", "Outlook.com", "Hotmail.com"],
         domains: ["hotmail.com", "outlook.com"],
         host: "smtp-mail.outlook.com",
         port: 587
       },
       iCloud: {
+        description: "iCloud Mail",
         aliases: ["Me", "Mac"],
         domains: ["me.com", "mac.com"],
         host: "smtp.mail.me.com",
         port: 587
       },
       Infomaniak: {
+        description: "Infomaniak Mail (Swiss hosting provider)",
         host: "mail.infomaniak.com",
         domains: ["ik.me", "ikmail.com", "etik.com"],
         port: 587
       },
+      KolabNow: {
+        description: "KolabNow (secure email service)",
+        domains: ["kolabnow.com"],
+        aliases: ["Kolab"],
+        host: "smtp.kolabnow.com",
+        port: 465,
+        secure: true,
+        authMethod: "LOGIN"
+      },
       Loopia: {
+        description: "Loopia (Swedish hosting provider)",
         host: "mailcluster.loopia.se",
         port: 465
       },
+      Loops: {
+        description: "Loops",
+        host: "smtp.loops.so",
+        port: 587
+      },
       "mail.ee": {
+        description: "Mail.ee (Estonian email provider)",
         host: "smtp.mail.ee"
       },
       "Mail.ru": {
+        description: "Mail.ru",
         host: "smtp.mail.ru",
         port: 465,
         secure: true
       },
       "Mailcatch.app": {
+        description: "Mailcatch (email testing service)",
         host: "sandbox-smtp.mailcatch.app",
         port: 2525
       },
       Maildev: {
+        description: "MailDev (local email testing)",
         port: 1025,
         ignoreTLS: true
       },
+      MailerSend: {
+        description: "MailerSend",
+        host: "smtp.mailersend.net",
+        port: 587
+      },
       Mailgun: {
+        description: "Mailgun",
         host: "smtp.mailgun.org",
         port: 465,
         secure: true
       },
       Mailjet: {
+        description: "Mailjet",
         host: "in.mailjet.com",
         port: 587
       },
       Mailosaur: {
+        description: "Mailosaur (email testing service)",
         host: "mailosaur.io",
         port: 25
       },
       Mailtrap: {
+        description: "Mailtrap",
         host: "live.smtp.mailtrap.io",
         port: 587
       },
       Mandrill: {
+        description: "Mandrill (by Mailchimp)",
         host: "smtp.mandrillapp.com",
         port: 587
       },
       Naver: {
+        description: "Naver Mail (Korean email provider)",
         host: "smtp.naver.com",
         port: 587
       },
+      OhMySMTP: {
+        description: "OhMySMTP (email delivery service)",
+        host: "smtp.ohmysmtp.com",
+        port: 587,
+        secure: false
+      },
       One: {
+        description: "One.com Email",
         host: "send.one.com",
         port: 465,
         secure: true
       },
       OpenMailBox: {
+        description: "OpenMailBox",
         aliases: ["OMB", "openmailbox.org"],
         host: "smtp.openmailbox.org",
         port: 465,
         secure: true
       },
       Outlook365: {
+        description: "Microsoft 365 / Office 365",
         host: "smtp.office365.com",
         port: 587,
         secure: false
       },
-      OhMySMTP: {
-        host: "smtp.ohmysmtp.com",
-        port: 587,
-        secure: false
-      },
       Postmark: {
+        description: "Postmark",
         aliases: ["PostmarkApp"],
         host: "smtp.postmarkapp.com",
         port: 2525
       },
       Proton: {
+        description: "Proton Mail",
         aliases: ["ProtonMail", "Proton.me", "Protonmail.com", "Protonmail.ch"],
         domains: ["proton.me", "protonmail.com", "pm.me", "protonmail.ch"],
         host: "smtp.protonmail.ch",
@@ -9496,99 +10163,196 @@ var require_services = __commonJS({
         requireTLS: true
       },
       "qiye.aliyun": {
+        description: "Alibaba Mail Enterprise Edition",
         host: "smtp.mxhichina.com",
         port: "465",
         secure: true
       },
       QQ: {
+        description: "QQ Mail",
         domains: ["qq.com"],
         host: "smtp.qq.com",
         port: 465,
         secure: true
       },
       QQex: {
+        description: "QQ Enterprise Mail",
         aliases: ["QQ Enterprise"],
         domains: ["exmail.qq.com"],
         host: "smtp.exmail.qq.com",
         port: 465,
         secure: true
       },
+      Resend: {
+        description: "Resend",
+        host: "smtp.resend.com",
+        port: 465,
+        secure: true
+      },
+      Runbox: {
+        description: "Runbox (Norwegian email provider)",
+        domains: ["runbox.com"],
+        host: "smtp.runbox.com",
+        port: 465,
+        secure: true
+      },
       SendCloud: {
+        description: "SendCloud (Chinese email delivery)",
         host: "smtp.sendcloud.net",
         port: 2525
       },
       SendGrid: {
+        description: "SendGrid",
         host: "smtp.sendgrid.net",
         port: 587
       },
       SendinBlue: {
+        description: "Brevo (formerly Sendinblue)",
         aliases: ["Brevo"],
         host: "smtp-relay.brevo.com",
         port: 587
       },
       SendPulse: {
+        description: "SendPulse",
         host: "smtp-pulse.com",
         port: 465,
         secure: true
       },
       SES: {
+        description: "AWS SES US East (N. Virginia)",
         host: "email-smtp.us-east-1.amazonaws.com",
-        port: 465,
-        secure: true
-      },
-      "SES-US-EAST-1": {
-        host: "email-smtp.us-east-1.amazonaws.com",
-        port: 465,
-        secure: true
-      },
-      "SES-US-WEST-2": {
-        host: "email-smtp.us-west-2.amazonaws.com",
-        port: 465,
-        secure: true
-      },
-      "SES-EU-WEST-1": {
-        host: "email-smtp.eu-west-1.amazonaws.com",
-        port: 465,
-        secure: true
-      },
-      "SES-AP-SOUTH-1": {
-        host: "email-smtp.ap-south-1.amazonaws.com",
         port: 465,
         secure: true
       },
       "SES-AP-NORTHEAST-1": {
+        description: "AWS SES Asia Pacific (Tokyo)",
         host: "email-smtp.ap-northeast-1.amazonaws.com",
         port: 465,
         secure: true
       },
       "SES-AP-NORTHEAST-2": {
+        description: "AWS SES Asia Pacific (Seoul)",
         host: "email-smtp.ap-northeast-2.amazonaws.com",
         port: 465,
         secure: true
       },
       "SES-AP-NORTHEAST-3": {
+        description: "AWS SES Asia Pacific (Osaka)",
         host: "email-smtp.ap-northeast-3.amazonaws.com",
         port: 465,
         secure: true
       },
+      "SES-AP-SOUTH-1": {
+        description: "AWS SES Asia Pacific (Mumbai)",
+        host: "email-smtp.ap-south-1.amazonaws.com",
+        port: 465,
+        secure: true
+      },
       "SES-AP-SOUTHEAST-1": {
+        description: "AWS SES Asia Pacific (Singapore)",
         host: "email-smtp.ap-southeast-1.amazonaws.com",
         port: 465,
         secure: true
       },
       "SES-AP-SOUTHEAST-2": {
+        description: "AWS SES Asia Pacific (Sydney)",
         host: "email-smtp.ap-southeast-2.amazonaws.com",
         port: 465,
         secure: true
       },
+      "SES-CA-CENTRAL-1": {
+        description: "AWS SES Canada (Central)",
+        host: "email-smtp.ca-central-1.amazonaws.com",
+        port: 465,
+        secure: true
+      },
+      "SES-EU-CENTRAL-1": {
+        description: "AWS SES Europe (Frankfurt)",
+        host: "email-smtp.eu-central-1.amazonaws.com",
+        port: 465,
+        secure: true
+      },
+      "SES-EU-NORTH-1": {
+        description: "AWS SES Europe (Stockholm)",
+        host: "email-smtp.eu-north-1.amazonaws.com",
+        port: 465,
+        secure: true
+      },
+      "SES-EU-WEST-1": {
+        description: "AWS SES Europe (Ireland)",
+        host: "email-smtp.eu-west-1.amazonaws.com",
+        port: 465,
+        secure: true
+      },
+      "SES-EU-WEST-2": {
+        description: "AWS SES Europe (London)",
+        host: "email-smtp.eu-west-2.amazonaws.com",
+        port: 465,
+        secure: true
+      },
+      "SES-EU-WEST-3": {
+        description: "AWS SES Europe (Paris)",
+        host: "email-smtp.eu-west-3.amazonaws.com",
+        port: 465,
+        secure: true
+      },
+      "SES-SA-EAST-1": {
+        description: "AWS SES South America (S\xE3o Paulo)",
+        host: "email-smtp.sa-east-1.amazonaws.com",
+        port: 465,
+        secure: true
+      },
+      "SES-US-EAST-1": {
+        description: "AWS SES US East (N. Virginia)",
+        host: "email-smtp.us-east-1.amazonaws.com",
+        port: 465,
+        secure: true
+      },
+      "SES-US-EAST-2": {
+        description: "AWS SES US East (Ohio)",
+        host: "email-smtp.us-east-2.amazonaws.com",
+        port: 465,
+        secure: true
+      },
+      "SES-US-GOV-EAST-1": {
+        description: "AWS SES GovCloud (US-East)",
+        host: "email-smtp.us-gov-east-1.amazonaws.com",
+        port: 465,
+        secure: true
+      },
+      "SES-US-GOV-WEST-1": {
+        description: "AWS SES GovCloud (US-West)",
+        host: "email-smtp.us-gov-west-1.amazonaws.com",
+        port: 465,
+        secure: true
+      },
+      "SES-US-WEST-1": {
+        description: "AWS SES US West (N. California)",
+        host: "email-smtp.us-west-1.amazonaws.com",
+        port: 465,
+        secure: true
+      },
+      "SES-US-WEST-2": {
+        description: "AWS SES US West (Oregon)",
+        host: "email-smtp.us-west-2.amazonaws.com",
+        port: 465,
+        secure: true
+      },
       Seznam: {
+        description: "Seznam Email (Czech email provider)",
         aliases: ["Seznam Email"],
         domains: ["seznam.cz", "email.cz", "post.cz", "spoluzaci.cz"],
         host: "smtp.seznam.cz",
         port: 465,
         secure: true
       },
+      SMTP2GO: {
+        description: "SMTP2GO",
+        host: "mail.smtp2go.com",
+        port: 2525
+      },
       Sparkpost: {
+        description: "SparkPost",
         aliases: ["SparkPost", "SparkPost Mail"],
         domains: ["sparkpost.com"],
         host: "smtp.sparkpostmail.com",
@@ -9596,36 +10360,56 @@ var require_services = __commonJS({
         secure: false
       },
       Tipimail: {
+        description: "Tipimail (email delivery service)",
         host: "smtp.tipimail.com",
         port: 587
       },
+      TurboSMTP: {
+        description: "TurboSMTP",
+        host: "pro.turbo-smtp.com",
+        port: 465,
+        secure: true
+      },
+      "TurboSMTP-EU": {
+        description: "TurboSMTP (EU region)",
+        host: "pro.eu.turbo-smtp.com",
+        port: 465,
+        secure: true
+      },
+      Tutanota: {
+        description: "Tutanota (Tuta Mail)",
+        domains: ["tutanota.com", "tuta.com", "tutanota.de", "tuta.io"],
+        host: "smtp.tutanota.com",
+        port: 465,
+        secure: true
+      },
       Yahoo: {
+        description: "Yahoo Mail",
         domains: ["yahoo.com"],
         host: "smtp.mail.yahoo.com",
         port: 465,
         secure: true
       },
       Yandex: {
+        description: "Yandex Mail",
         domains: ["yandex.ru"],
         host: "smtp.yandex.ru",
         port: 465,
         secure: true
       },
+      Zimbra: {
+        description: "Zimbra Mail Server",
+        aliases: ["Zimbra Collaboration"],
+        host: "smtp.zimbra.com",
+        port: 587,
+        requireTLS: true
+      },
       Zoho: {
+        description: "Zoho Mail",
         host: "smtp.zoho.com",
         port: 465,
         secure: true,
         authMethod: "LOGIN"
-      },
-      "126": {
-        host: "smtp.126.com",
-        port: 465,
-        secure: true
-      },
-      "163": {
-        host: "smtp.163.com",
-        port: 465,
-        secure: true
       }
     };
   }
@@ -9638,23 +10422,23 @@ var require_well_known = __commonJS({
     var services = require_services();
     var normalized = {};
     Object.keys(services).forEach((key) => {
-      let service = services[key];
-      normalized[normalizeKey(key)] = normalizeService(service);
+      const service = services[key];
+      const normalizedService = normalizeService(service);
+      normalized[normalizeKey(key)] = normalizedService;
       [].concat(service.aliases || []).forEach((alias) => {
-        normalized[normalizeKey(alias)] = normalizeService(service);
+        normalized[normalizeKey(alias)] = normalizedService;
       });
       [].concat(service.domains || []).forEach((domain) => {
-        normalized[normalizeKey(domain)] = normalizeService(service);
+        normalized[normalizeKey(domain)] = normalizedService;
       });
     });
     function normalizeKey(key) {
       return key.replace(/[^a-zA-Z0-9.-]/g, "").toLowerCase();
     }
     function normalizeService(service) {
-      let filter = ["domains", "aliases"];
-      let response = {};
+      const response = {};
       Object.keys(service).forEach((key) => {
-        if (filter.indexOf(key) < 0) {
+        if (!["domains", "aliases"].includes(key)) {
           response[key] = service[key];
         }
       });
@@ -9676,6 +10460,7 @@ var require_smtp_pool = __commonJS({
     var SMTPConnection = require_smtp_connection();
     var wellKnown = require_well_known();
     var shared = require_shared();
+    var errors = require_errors();
     var packageData = require_package();
     var SMTPPool = class extends EventEmitter {
       constructor(options) {
@@ -9710,9 +10495,8 @@ var require_smtp_pool = __commonJS({
         this.logger = shared.getLogger(this.options, {
           component: this.options.component || "smtp-pool"
         });
-        let connection = new SMTPConnection(this.options);
         this.name = "SMTP (pool)";
-        this.version = packageData.version + "[client:" + connection.version + "]";
+        this.version = packageData.version + "[client:" + packageData.version + "]";
         this._rateLimit = {
           counter: 0,
           timeout: null,
@@ -9769,7 +10553,7 @@ var require_smtp_pool = __commonJS({
        */
       close() {
         let connection;
-        let len = this._connections.length;
+        const len = this._connections.length;
         this._closed = true;
         clearTimeout(this._rateLimit.timeout);
         if (!len && !this._queue.length) {
@@ -9801,7 +10585,7 @@ var require_smtp_pool = __commonJS({
         if (!this._queue.length) {
           return;
         }
-        let invokeCallbacks = () => {
+        const invokeCallbacks = () => {
           if (!this._queue.length) {
             this.logger.debug(
               {
@@ -9811,7 +10595,7 @@ var require_smtp_pool = __commonJS({
             );
             return;
           }
-          let entry = this._queue.shift();
+          const entry = this._queue.shift();
           if (entry && typeof entry.callback === "function") {
             try {
               entry.callback(new Error("Connection pool was closed"));
@@ -9837,8 +10621,6 @@ var require_smtp_pool = __commonJS({
        * an available connection, then use this connection to send the mail
        */
       _processMessages() {
-        let connection;
-        let i5, len;
         if (this._closed) {
           return;
         }
@@ -9849,12 +10631,7 @@ var require_smtp_pool = __commonJS({
           }
           return;
         }
-        for (i5 = 0, len = this._connections.length; i5 < len; i5++) {
-          if (this._connections[i5].available) {
-            connection = this._connections[i5];
-            break;
-          }
-        }
+        let connection = this._connections.find((c5) => c5.available);
         if (!connection && this._connections.length < this.options.maxConnections) {
           connection = this._createConnection();
         }
@@ -9866,7 +10643,7 @@ var require_smtp_pool = __commonJS({
           this.idling = true;
           this.emit("idle");
         }
-        let entry = connection.queueEntry = this._queue.shift();
+        const entry = connection.queueEntry = this._queue.shift();
         entry.messageId = (connection.queueEntry.mail.message.getHeader("message-id") || "").replace(/[<>\s]/g, "");
         connection.available = false;
         this.logger.debug(
@@ -9911,7 +10688,7 @@ var require_smtp_pool = __commonJS({
        * Creates a new pool resource
        */
       _createConnection() {
-        let connection = new PoolResource(this);
+        const connection = new PoolResource(this);
         connection.id = ++this._connectionCounter;
         this.logger.info(
           {
@@ -9939,8 +10716,8 @@ var require_smtp_pool = __commonJS({
           }
         });
         connection.once("error", (err) => {
-          if (err.code !== "EMAXLIMIT") {
-            this.logger.error(
+          if (err.code !== errors.EMAXLIMIT) {
+            this.logger.warn(
               {
                 err,
                 tnx: "pool",
@@ -10004,6 +10781,9 @@ var require_smtp_pool = __commonJS({
               this._continueProcessing();
             }, 50);
           } else {
+            if (!this._closed && this.idling && !this._connections.length) {
+              this.emit("clear");
+            }
             this._continueProcessing();
           }
         });
@@ -10037,7 +10817,7 @@ var require_smtp_pool = __commonJS({
         }
       }
       _requeueEntryOnConnectionClose(connection) {
-        connection.queueEntry.requeueAttempts = connection.queueEntry.requeueAttempts + 1;
+        connection.queueEntry.requeueAttempts += 1;
         this.logger.debug(
           {
             tnx: "pool",
@@ -10069,7 +10849,7 @@ var require_smtp_pool = __commonJS({
        * @param {Object} connection The PoolResource to remove
        */
       _removeConnection(connection) {
-        let index = this._connections.indexOf(connection);
+        const index = this._connections.indexOf(connection);
         if (index !== -1) {
           this._connections.splice(index, 1);
         }
@@ -10083,14 +10863,15 @@ var require_smtp_pool = __commonJS({
         if (!this._rateLimit.limit) {
           return callback();
         }
-        let now = Date.now();
+        const now = Date.now();
         if (this._rateLimit.counter < this._rateLimit.limit) {
           return callback();
         }
         this._rateLimit.waiting.push(callback);
         if (this._rateLimit.checkpoint <= now - this._rateLimit.delta) {
           return this._clearRateLimit();
-        } else if (!this._rateLimit.timeout) {
+        }
+        if (!this._rateLimit.timeout) {
           this._rateLimit.timeout = setTimeout(() => this._clearRateLimit(), this._rateLimit.delta - (now - this._rateLimit.checkpoint));
           this._rateLimit.checkpoint = now;
         }
@@ -10104,7 +10885,7 @@ var require_smtp_pool = __commonJS({
         this._rateLimit.counter = 0;
         this._rateLimit.checkpoint = false;
         while (this._rateLimit.waiting.length) {
-          let cb = this._rateLimit.waiting.shift();
+          const cb = this._rateLimit.waiting.shift();
           setImmediate(cb);
         }
       }
@@ -10126,7 +10907,7 @@ var require_smtp_pool = __commonJS({
             callback = shared.callbackPromise(resolve, reject);
           });
         }
-        let auth2 = new PoolResource(this).auth;
+        const auth2 = new PoolResource(this).auth;
         this.getSocket(this.options, (err, socketOptions) => {
           if (err) {
             return callback(err);
@@ -10148,12 +10929,9 @@ var require_smtp_pool = __commonJS({
               options.host || "",
               options.port || ""
             );
-            options = shared.assign(false, options);
-            Object.keys(socketOptions).forEach((key) => {
-              options[key] = socketOptions[key];
-            });
+            options = Object.assign(shared.assign(false, options), socketOptions);
           }
-          let connection = new SMTPConnection(options);
+          const connection = new SMTPConnection(options);
           let returned = false;
           connection.once("error", (err2) => {
             if (returned) {
@@ -10170,7 +10948,7 @@ var require_smtp_pool = __commonJS({
             returned = true;
             return callback(new Error("Connection closed"));
           });
-          let finalize = () => {
+          const finalize = () => {
             if (returned) {
               return;
             }
@@ -10195,8 +10973,8 @@ var require_smtp_pool = __commonJS({
                 finalize();
               });
             } else if (!auth2 && connection.allowsAuth && options.forceAuth) {
-              let err2 = new Error("Authentication info was not provided");
-              err2.code = "NoAuth";
+              const err2 = new Error("Authentication info was not provided");
+              err2.code = errors.ENOAUTH;
               returned = true;
               connection.close();
               return callback(err2);
@@ -10221,6 +10999,7 @@ var require_smtp_transport = __commonJS({
     var wellKnown = require_well_known();
     var shared = require_shared();
     var XOAuth2 = require_xoauth2();
+    var errors = require_errors();
     var packageData = require_package();
     var SMTPTransport = class extends EventEmitter {
       constructor(options) {
@@ -10253,9 +11032,8 @@ var require_smtp_transport = __commonJS({
         this.logger = shared.getLogger(this.options, {
           component: this.options.component || "smtp-transport"
         });
-        let connection = new SMTPConnection(this.options);
         this.name = "SMTP";
-        this.version = packageData.version + "[client:" + connection.version + "]";
+        this.version = packageData.version + "[client:" + packageData.version + "]";
         if (this.options.auth) {
           this.auth = this.getAuth({});
         }
@@ -10272,23 +11050,17 @@ var require_smtp_transport = __commonJS({
       }
       getAuth(authOpts) {
         if (!authOpts) {
+          if (this.auth && this.auth.oauth2 && this.mailer) {
+            this.auth.oauth2.provisionCallback = this.mailer.get("oauth2_provision_cb") || this.auth.oauth2.provisionCallback;
+          }
           return this.auth;
         }
-        let hasAuth = false;
-        let authData = {};
-        if (this.options.auth && typeof this.options.auth === "object") {
-          Object.keys(this.options.auth).forEach((key) => {
-            hasAuth = true;
-            authData[key] = this.options.auth[key];
-          });
-        }
-        if (authOpts && typeof authOpts === "object") {
-          Object.keys(authOpts).forEach((key) => {
-            hasAuth = true;
-            authData[key] = authOpts[key];
-          });
-        }
-        if (!hasAuth) {
+        const authData = Object.assign(
+          {},
+          this.options.auth && typeof this.options.auth === "object" ? this.options.auth : {},
+          typeof authOpts === "object" ? authOpts : {}
+        );
+        if (Object.keys(authData).length === 0) {
           return false;
         }
         switch ((authData.type || "").toString().toUpperCase()) {
@@ -10296,7 +11068,7 @@ var require_smtp_transport = __commonJS({
             if (!authData.service && !authData.user) {
               return false;
             }
-            let oauth2 = new XOAuth2(authData, this.logger);
+            const oauth2 = new XOAuth2(authData, this.logger);
             oauth2.provisionCallback = this.mailer && this.mailer.get("oauth2_provision_cb") || oauth2.provisionCallback;
             oauth2.on("token", (token) => this.mailer.emit("token", token));
             oauth2.on("error", (err) => this.emit("error", err));
@@ -10349,17 +11121,22 @@ var require_smtp_transport = __commonJS({
               options.host || "",
               options.port || ""
             );
-            options = shared.assign(false, options);
-            Object.keys(socketOptions).forEach((key) => {
-              options[key] = socketOptions[key];
-            });
+            options = Object.assign(shared.assign(false, options), socketOptions);
           }
-          let connection = new SMTPConnection(options);
+          const connection = new SMTPConnection(options);
+          let perCallAuth;
+          const cleanupPerCallAuth = () => {
+            if (perCallAuth && perCallAuth !== this.auth && perCallAuth.oauth2) {
+              perCallAuth.oauth2.removeAllListeners();
+            }
+            perCallAuth = null;
+          };
           connection.once("error", (err2) => {
             if (returned) {
               return;
             }
             returned = true;
+            cleanupPerCallAuth();
             connection.close();
             return callback(err2);
           });
@@ -10367,31 +11144,35 @@ var require_smtp_transport = __commonJS({
             if (returned) {
               return;
             }
-            let timer = setTimeout(() => {
+            const timer = setTimeout(() => {
               if (returned) {
                 return;
               }
               returned = true;
-              let err2 = new Error("Unexpected socket close");
+              cleanupPerCallAuth();
+              const err2 = new Error("Unexpected socket close");
               if (connection && connection._socket && connection._socket.upgrading) {
-                err2.code = "ETLS";
+                err2.code = errors.ETLS;
               }
               callback(err2);
             }, 1e3);
             try {
               timer.unref();
-            } catch (E) {
+            } catch (_E2) {
             }
           });
-          let sendMessage = () => {
-            let envelope = mail.message.getEnvelope();
-            let messageId = mail.message.messageId();
-            let recipients = [].concat(envelope.to || []);
+          const sendMessage = () => {
+            const envelope = mail.message.getEnvelope();
+            const messageId = mail.message.messageId();
+            const recipients = [].concat(envelope.to || []);
             if (recipients.length > 3) {
               recipients.push("...and " + recipients.splice(2).length + " more");
             }
             if (mail.data.dsn) {
               envelope.dsn = mail.data.dsn;
+            }
+            if (mail.data.requireTLSExtensionEnabled) {
+              envelope.requireTLSExtensionEnabled = mail.data.requireTLSExtensionEnabled;
             }
             this.logger.info(
               {
@@ -10404,6 +11185,7 @@ var require_smtp_transport = __commonJS({
             );
             connection.send(envelope, mail.message.createReadStream(), (err2, info) => {
               returned = true;
+              cleanupPerCallAuth();
               connection.close();
               if (err2) {
                 this.logger.error(
@@ -10441,12 +11223,10 @@ var require_smtp_transport = __commonJS({
             if (returned) {
               return;
             }
-            let auth2 = this.getAuth(mail.data.auth);
-            if (auth2 && (connection.allowsAuth || options.forceAuth)) {
-              connection.login(auth2, (err2) => {
-                if (auth2 && auth2 !== this.auth && auth2.oauth2) {
-                  auth2.oauth2.removeAllListeners();
-                }
+            perCallAuth = this.getAuth(mail.data.auth);
+            if (perCallAuth && (connection.allowsAuth || options.forceAuth)) {
+              connection.login(perCallAuth, (err2) => {
+                cleanupPerCallAuth();
                 if (returned) {
                   return;
                 }
@@ -10496,18 +11276,23 @@ var require_smtp_transport = __commonJS({
               options.host || "",
               options.port || ""
             );
-            options = shared.assign(false, options);
-            Object.keys(socketOptions).forEach((key) => {
-              options[key] = socketOptions[key];
-            });
+            options = Object.assign(shared.assign(false, options), socketOptions);
           }
-          let connection = new SMTPConnection(options);
+          const connection = new SMTPConnection(options);
           let returned = false;
+          let perCallAuth;
+          const cleanupPerCallAuth = () => {
+            if (perCallAuth && perCallAuth !== this.auth && perCallAuth.oauth2) {
+              perCallAuth.oauth2.removeAllListeners();
+            }
+            perCallAuth = null;
+          };
           connection.once("error", (err2) => {
             if (returned) {
               return;
             }
             returned = true;
+            cleanupPerCallAuth();
             connection.close();
             return callback(err2);
           });
@@ -10516,13 +11301,15 @@ var require_smtp_transport = __commonJS({
               return;
             }
             returned = true;
+            cleanupPerCallAuth();
             return callback(new Error("Connection closed"));
           });
-          let finalize = () => {
+          const finalize = () => {
             if (returned) {
               return;
             }
             returned = true;
+            cleanupPerCallAuth();
             connection.quit();
             return callback(null, true);
           };
@@ -10530,9 +11317,10 @@ var require_smtp_transport = __commonJS({
             if (returned) {
               return;
             }
-            let authData = this.getAuth({});
-            if (authData && (connection.allowsAuth || options.forceAuth)) {
-              connection.login(authData, (err2) => {
+            perCallAuth = this.getAuth({});
+            if (perCallAuth && (connection.allowsAuth || options.forceAuth)) {
+              connection.login(perCallAuth, (err2) => {
+                cleanupPerCallAuth();
                 if (returned) {
                   return;
                 }
@@ -10543,10 +11331,11 @@ var require_smtp_transport = __commonJS({
                 }
                 finalize();
               });
-            } else if (!authData && connection.allowsAuth && options.forceAuth) {
-              let err2 = new Error("Authentication info was not provided");
-              err2.code = "NoAuth";
+            } else if (!perCallAuth && connection.allowsAuth && options.forceAuth) {
+              const err2 = new Error("Authentication info was not provided");
+              err2.code = errors.ENOAUTH;
               returned = true;
+              cleanupPerCallAuth();
               connection.close();
               return callback(err2);
             } else {
@@ -10574,35 +11363,35 @@ var require_smtp_transport = __commonJS({
 var require_sendmail_transport = __commonJS({
   "node_modules/nodemailer/lib/sendmail-transport/index.js"(exports, module) {
     "use strict";
-    var spawn = __require("child_process").spawn;
+    var { spawn } = __require("child_process");
     var packageData = require_package();
     var shared = require_shared();
+    var errors = require_errors();
+    var LeWindows = require_le_windows();
+    var LeUnix = require_le_unix();
     var SendmailTransport = class {
       constructor(options) {
         options = options || {};
         this._spawn = spawn;
-        this.options = options || {};
+        this.options = options;
         this.name = "Sendmail";
         this.version = packageData.version;
         this.path = "sendmail";
         this.args = false;
-        this.winbreak = false;
         this.logger = shared.getLogger(this.options, {
           component: this.options.component || "sendmail"
         });
-        if (options) {
-          if (typeof options === "string") {
-            this.path = options;
-          } else if (typeof options === "object") {
-            if (options.path) {
-              this.path = options.path;
-            }
-            if (Array.isArray(options.args)) {
-              this.args = options.args;
-            }
-            this.winbreak = ["win", "windows", "dos", "\r\n"].includes((options.newline || "").toString().toLowerCase());
+        if (typeof options === "string") {
+          this.path = options;
+        } else if (typeof options === "object") {
+          if (options.path) {
+            this.path = options.path;
+          }
+          if (Array.isArray(options.args)) {
+            this.args = options.args;
           }
         }
+        this.winbreak = ["win", "windows", "dos", "\r\n"].includes((options.newline || "").toString().toLowerCase());
       }
       /**
        * <p>Compiles a mailcomposer message and forwards it to handler that sends it.</p>
@@ -10612,21 +11401,17 @@ var require_sendmail_transport = __commonJS({
        */
       send(mail, done) {
         mail.message.keepBcc = true;
-        let envelope = mail.data.envelope || mail.message.getEnvelope();
-        let messageId = mail.message.messageId();
-        let args;
-        let sendmail;
+        const envelope = mail.message.getEnvelope();
+        const messageId = mail.message.messageId();
         let returned;
-        const hasInvalidAddresses = [].concat(envelope.from || []).concat(envelope.to || []).some((addr) => /^-/.test(addr));
+        const hasInvalidAddresses = [].concat(envelope.from || []).concat(envelope.to || []).some((addr) => /^"?-/.test(addr));
         if (hasInvalidAddresses) {
-          return done(new Error("Can not send mail. Invalid envelope addresses."));
+          const err = new Error("Can not send mail. Invalid envelope addresses.");
+          err.code = errors.ESENDMAIL;
+          return done(err);
         }
-        if (this.args) {
-          args = ["-i"].concat(this.args).concat(envelope.to);
-        } else {
-          args = ["-i"].concat(envelope.from ? ["-f", envelope.from] : []).concat(envelope.to);
-        }
-        let callback = (err) => {
+        const args = this.args ? ["-i"].concat(this.args).concat(envelope.to) : ["-i"].concat(envelope.from ? ["-f", envelope.from] : []).concat(envelope.to);
+        const callback = (err) => {
           if (returned) {
             return;
           }
@@ -10634,15 +11419,15 @@ var require_sendmail_transport = __commonJS({
           if (typeof done === "function") {
             if (err) {
               return done(err);
-            } else {
-              return done(null, {
-                envelope: mail.data.envelope || mail.message.getEnvelope(),
-                messageId,
-                response: "Messages queued for delivery"
-              });
             }
+            return done(null, {
+              envelope,
+              messageId,
+              response: "Messages queued for delivery"
+            });
           }
         };
+        let sendmail;
         try {
           sendmail = this._spawn(this.path, args);
         } catch (E) {
@@ -10675,12 +11460,10 @@ var require_sendmail_transport = __commonJS({
             if (!code) {
               return callback();
             }
-            let err;
-            if (code === 127) {
-              err = new Error("Sendmail command not found, process exited with code " + code);
-            } else {
-              err = new Error("Sendmail exited with code " + code);
-            }
+            const err = new Error(
+              code === 127 ? "Sendmail command not found, process exited with code " + code : "Sendmail exited with code " + code
+            );
+            err.code = errors.ESENDMAIL;
             this.logger.error(
               {
                 err,
@@ -10707,7 +11490,7 @@ var require_sendmail_transport = __commonJS({
             );
             callback(err);
           });
-          let recipients = [].concat(envelope.to || []);
+          const recipients = [].concat(envelope.to || []);
           if (recipients.length > 3) {
             recipients.push("...and " + recipients.splice(2).length + " more");
           }
@@ -10720,8 +11503,13 @@ var require_sendmail_transport = __commonJS({
             messageId,
             recipients.join(", ")
           );
-          let sourceStream = mail.message.createReadStream();
-          sourceStream.once("error", (err) => {
+          const sourceStream = mail.message.createReadStream();
+          let stream = sourceStream;
+          if (this.options.newline) {
+            stream = sourceStream.pipe(this.winbreak ? new LeWindows() : new LeUnix());
+            sourceStream.once("error", (err) => stream.emit("error", err));
+          }
+          stream.once("error", (err) => {
             this.logger.error(
               {
                 err,
@@ -10735,9 +11523,11 @@ var require_sendmail_transport = __commonJS({
             sendmail.kill("SIGINT");
             callback(err);
           });
-          sourceStream.pipe(sendmail.stdin);
+          stream.pipe(sendmail.stdin);
         } else {
-          return callback(new Error("sendmail was not found"));
+          const err = new Error("sendmail was not found");
+          err.code = errors.ESENDMAIL;
+          return callback(err);
         }
       }
     };
@@ -10751,10 +11541,12 @@ var require_stream_transport = __commonJS({
     "use strict";
     var packageData = require_package();
     var shared = require_shared();
+    var LeWindows = require_le_windows();
+    var LeUnix = require_le_unix();
     var StreamTransport = class {
       constructor(options) {
         options = options || {};
-        this.options = options || {};
+        this.options = options;
         this.name = "StreamTransport";
         this.version = packageData.version;
         this.logger = shared.getLogger(this.options, {
@@ -10770,9 +11562,9 @@ var require_stream_transport = __commonJS({
        */
       send(mail, done) {
         mail.message.keepBcc = true;
-        let envelope = mail.data.envelope || mail.message.getEnvelope();
-        let messageId = mail.message.messageId();
-        let recipients = [].concat(envelope.to || []);
+        const envelope = mail.message.getEnvelope();
+        const messageId = mail.message.messageId();
+        const recipients = [].concat(envelope.to || []);
         if (recipients.length > 3) {
           recipients.push("...and " + recipients.splice(2).length + " more");
         }
@@ -10790,6 +11582,11 @@ var require_stream_transport = __commonJS({
           let stream;
           try {
             stream = mail.message.createReadStream();
+            if (this.options.newline) {
+              const sourceStream = stream;
+              stream = sourceStream.pipe(this.winbreak ? new LeWindows() : new LeUnix());
+              sourceStream.once("error", (err) => stream.emit("error", err));
+            }
           } catch (E) {
             this.logger.error(
               {
@@ -10817,12 +11614,12 @@ var require_stream_transport = __commonJS({
               );
             });
             return done(null, {
-              envelope: mail.data.envelope || mail.message.getEnvelope(),
+              envelope,
               messageId,
               message: stream
             });
           }
-          let chunks = [];
+          const chunks = [];
           let chunklen = 0;
           stream.on("readable", () => {
             let chunk;
@@ -10847,7 +11644,7 @@ var require_stream_transport = __commonJS({
           stream.on(
             "end",
             () => done(null, {
-              envelope: mail.data.envelope || mail.message.getEnvelope(),
+              envelope,
               messageId,
               message: Buffer.concat(chunks, chunklen)
             })
@@ -10868,7 +11665,7 @@ var require_json_transport = __commonJS({
     var JSONTransport = class {
       constructor(options) {
         options = options || {};
-        this.options = options || {};
+        this.options = options;
         this.name = "JSONTransport";
         this.version = packageData.version;
         this.logger = shared.getLogger(this.options, {
@@ -10883,9 +11680,9 @@ var require_json_transport = __commonJS({
        */
       send(mail, done) {
         mail.message.keepBcc = true;
-        let envelope = mail.data.envelope || mail.message.getEnvelope();
-        let messageId = mail.message.messageId();
-        let recipients = [].concat(envelope.to || []);
+        const envelope = mail.message.getEnvelope();
+        const messageId = mail.message.messageId();
+        const recipients = [].concat(envelope.to || []);
         if (recipients.length > 3) {
           recipients.push("...and " + recipients.splice(2).length + " more");
         }
@@ -10935,107 +11732,35 @@ var require_ses_transport = __commonJS({
     var EventEmitter = __require("events");
     var packageData = require_package();
     var shared = require_shared();
+    var errors = require_errors();
     var LeWindows = require_le_windows();
+    var MimeNode = require_mime_node();
+    function tagSesError(err) {
+      if (err && typeof err === "object" && !err.code) {
+        err.code = errors.ESES;
+      }
+      return err;
+    }
     var SESTransport = class extends EventEmitter {
       constructor(options) {
         super();
         options = options || {};
-        this.options = options || {};
+        this.options = options;
         this.ses = this.options.SES;
         this.name = "SESTransport";
         this.version = packageData.version;
         this.logger = shared.getLogger(this.options, {
           component: this.options.component || "ses-transport"
         });
-        this.maxConnections = Number(this.options.maxConnections) || Infinity;
-        this.connections = 0;
-        this.sendingRate = Number(this.options.sendingRate) || Infinity;
-        this.sendingRateTTL = null;
-        this.rateInterval = 1e3;
-        this.rateMessages = [];
-        this.pending = [];
-        this.idling = true;
-        setImmediate(() => {
-          if (this.idling) {
-            this.emit("idle");
-          }
-        });
       }
-      /**
-       * Schedules a sending of a message
-       *
-       * @param {Object} emailMessage MailComposer object
-       * @param {Function} callback Callback function to run when the sending is completed
-       */
-      send(mail, callback) {
-        if (this.connections >= this.maxConnections) {
-          this.idling = false;
-          return this.pending.push({
-            mail,
-            callback
-          });
+      getRegion(cb) {
+        if (this.ses.sesClient.config && typeof this.ses.sesClient.config.region === "function") {
+          return this.ses.sesClient.config.region().then(
+            (region) => cb(null, region),
+            (err) => cb(err)
+          );
         }
-        if (!this._checkSendingRate()) {
-          this.idling = false;
-          return this.pending.push({
-            mail,
-            callback
-          });
-        }
-        this._send(mail, (...args) => {
-          setImmediate(() => callback(...args));
-          this._sent();
-        });
-      }
-      _checkRatedQueue() {
-        if (this.connections >= this.maxConnections || !this._checkSendingRate()) {
-          return;
-        }
-        if (!this.pending.length) {
-          if (!this.idling) {
-            this.idling = true;
-            this.emit("idle");
-          }
-          return;
-        }
-        let next = this.pending.shift();
-        this._send(next.mail, (...args) => {
-          setImmediate(() => next.callback(...args));
-          this._sent();
-        });
-      }
-      _checkSendingRate() {
-        clearTimeout(this.sendingRateTTL);
-        let now = Date.now();
-        let oldest = false;
-        for (let i5 = this.rateMessages.length - 1; i5 >= 0; i5--) {
-          if (this.rateMessages[i5].ts >= now - this.rateInterval && (!oldest || this.rateMessages[i5].ts < oldest)) {
-            oldest = this.rateMessages[i5].ts;
-          }
-          if (this.rateMessages[i5].ts < now - this.rateInterval && !this.rateMessages[i5].pending) {
-            this.rateMessages.splice(i5, 1);
-          }
-        }
-        if (this.rateMessages.length < this.sendingRate) {
-          return true;
-        }
-        let delay4 = Math.max(oldest + 1001, now + 20);
-        this.sendingRateTTL = setTimeout(() => this._checkRatedQueue(), now - delay4);
-        try {
-          this.sendingRateTTL.unref();
-        } catch (E) {
-        }
-        return false;
-      }
-      _sent() {
-        this.connections--;
-        this._checkRatedQueue();
-      }
-      /**
-       * Returns true if there are free slots in the queue
-       */
-      isIdle() {
-        return this.idling;
+        return cb(null, false);
       }
       /**
        * Compiles a mailcomposer message and forwards it to SES
@@ -11043,16 +11768,15 @@ var require_ses_transport = __commonJS({
        * @param {Object} emailMessage MailComposer object
        * @param {Function} callback Callback function to run when the sending is completed
        */
-      _send(mail, callback) {
-        let statObject = {
-          ts: Date.now(),
-          pending: true
-        };
-        this.connections++;
-        this.rateMessages.push(statObject);
-        let envelope = mail.data.envelope || mail.message.getEnvelope();
-        let messageId = mail.message.messageId();
-        let recipients = [].concat(envelope.to || []);
+      send(mail, callback) {
+        let fromHeader = mail.message._headers.find((header) => /^from$/i.test(header.key));
+        if (fromHeader) {
+          const mimeNode = new MimeNode("text/plain");
+          fromHeader = mimeNode._convertAddresses(mimeNode._parseAddresses(fromHeader.value));
+        }
+        const envelope = mail.message.getEnvelope();
+        const messageId = mail.message.messageId();
+        const recipients = [].concat(envelope.to || []);
         if (recipients.length > 3) {
           recipients.push("...and " + recipients.splice(2).length + " more");
         }
@@ -11065,7 +11789,7 @@ var require_ses_transport = __commonJS({
           messageId,
           recipients.join(", ")
         );
-        let getRawMessage = (next) => {
+        const getRawMessage = (next) => {
           if (!mail.data._dkim) {
             mail.data._dkim = {};
           }
@@ -11074,9 +11798,9 @@ var require_ses_transport = __commonJS({
           } else {
             mail.data._dkim.skipFields = "date:message-id";
           }
-          let sourceStream = mail.message.createReadStream();
-          let stream = sourceStream.pipe(new LeWindows());
-          let chunks = [];
+          const sourceStream = mail.message.createReadStream();
+          const stream = sourceStream.pipe(new LeWindows());
+          const chunks = [];
           let chunklen = 0;
           stream.on("readable", () => {
             let chunk;
@@ -11086,9 +11810,7 @@ var require_ses_transport = __commonJS({
             }
           });
           sourceStream.once("error", (err) => stream.emit("error", err));
-          stream.once("error", (err) => {
-            next(err);
-          });
+          stream.once("error", (err) => next(err));
           stream.once("end", () => next(null, Buffer.concat(chunks, chunklen)));
         };
         setImmediate(
@@ -11104,54 +11826,34 @@ var require_ses_transport = __commonJS({
                 messageId,
                 err.message
               );
-              statObject.pending = false;
               return callback(err);
             }
-            let sesMessage = {
-              RawMessage: {
-                // required
-                Data: raw
-                // required
+            const sesMessage = Object.assign(
+              {
+                Content: {
+                  Raw: {
+                    // required
+                    Data: raw
+                    // required
+                  }
+                },
+                FromEmailAddress: fromHeader || envelope.from,
+                Destination: {
+                  ToAddresses: envelope.to
+                }
               },
-              Source: envelope.from,
-              Destinations: envelope.to
-            };
-            Object.keys(mail.data.ses || {}).forEach((key) => {
-              sesMessage[key] = mail.data.ses[key];
-            });
-            let ses = (this.ses.aws ? this.ses.ses : this.ses) || {};
-            let aws = this.ses.aws || {};
-            let getRegion = (cb) => {
-              if (ses.config && typeof ses.config.region === "function") {
-                return ses.config.region().then((region) => cb(null, region)).catch((err2) => cb(err2));
-              }
-              return cb(null, ses.config && ses.config.region || "us-east-1");
-            };
-            getRegion((err2, region) => {
+              mail.data.ses || {}
+            );
+            this.getRegion((err2, region) => {
               if (err2 || !region) {
                 region = "us-east-1";
               }
               let sendPromise;
-              if (typeof ses.send === "function" && aws.SendRawEmailCommand) {
-                sendPromise = ses.send(new aws.SendRawEmailCommand(sesMessage));
-              } else {
-                sendPromise = ses.sendRawEmail(sesMessage).promise();
-              }
-              sendPromise.then((data2) => {
-                if (region === "us-east-1") {
-                  region = "email";
-                }
-                statObject.pending = false;
-                callback(null, {
-                  envelope: {
-                    from: envelope.from,
-                    to: envelope.to
-                  },
-                  messageId: "<" + data2.MessageId + (!/@/.test(data2.MessageId) ? "@" + region + ".amazonses.com" : "") + ">",
-                  response: data2.MessageId,
-                  raw
-                });
-              }).catch((err3) => {
+              try {
+                const command5 = new this.ses.SendEmailCommand(sesMessage);
+                sendPromise = this.ses.sesClient.send(command5);
+              } catch (err3) {
+                tagSesError(err3);
                 this.logger.error(
                   {
                     err: err3,
@@ -11161,8 +11863,35 @@ var require_ses_transport = __commonJS({
                   messageId,
                   err3.message
                 );
-                statObject.pending = false;
-                callback(err3);
+                setImmediate(() => callback(err3));
+                return;
+              }
+              sendPromise.then((data2) => {
+                if (region === "us-east-1") {
+                  region = "email";
+                }
+                const info = {
+                  envelope: {
+                    from: envelope.from,
+                    to: envelope.to
+                  },
+                  messageId: "<" + data2.MessageId + (!/@/.test(data2.MessageId) ? "@" + region + ".amazonses.com" : "") + ">",
+                  response: data2.MessageId,
+                  raw
+                };
+                setImmediate(() => callback(null, info));
+              }).catch((err3) => {
+                tagSesError(err3);
+                this.logger.error(
+                  {
+                    err: err3,
+                    tnx: "send"
+                  },
+                  "Send error for %s: %s",
+                  messageId,
+                  err3.message
+                );
+                setImmediate(() => callback(err3));
               });
             });
           })
@@ -11175,33 +11904,39 @@ var require_ses_transport = __commonJS({
        */
       verify(callback) {
         let promise;
-        let ses = (this.ses.aws ? this.ses.ses : this.ses) || {};
-        let aws = this.ses.aws || {};
-        const sesMessage = {
-          RawMessage: {
-            // required
-            Data: "From: invalid@invalid\r\nTo: invalid@invalid\r\n Subject: Invalid\r\n\r\nInvalid"
-          },
-          Source: "invalid@invalid",
-          Destinations: ["invalid@invalid"]
-        };
         if (!callback) {
           promise = new Promise((resolve, reject) => {
             callback = shared.callbackPromise(resolve, reject);
           });
         }
         const cb = (err) => {
-          if (err && (err.code || err.Code) !== "InvalidParameterValue") {
-            return callback(err);
+          if (err && !["InvalidParameterValue", "MessageRejected"].includes(err.code || err.Code || err.name)) {
+            return callback(tagSesError(err));
           }
           return callback(null, true);
         };
-        if (typeof ses.send === "function" && aws.SendRawEmailCommand) {
-          sesMessage.RawMessage.Data = Buffer.from(sesMessage.RawMessage.Data);
-          ses.send(new aws.SendRawEmailCommand(sesMessage), cb);
-        } else {
-          ses.sendRawEmail(sesMessage, cb);
-        }
+        const sesMessage = {
+          Content: {
+            Raw: {
+              Data: Buffer.from("From: <invalid@invalid>\r\nTo: <invalid@invalid>\r\n Subject: Invalid\r\n\r\nInvalid")
+            }
+          },
+          FromEmailAddress: "invalid@invalid",
+          Destination: {
+            ToAddresses: ["invalid@invalid"]
+          }
+        };
+        this.getRegion(() => {
+          let sendPromise;
+          try {
+            const command5 = new this.ses.SendEmailCommand(sesMessage);
+            sendPromise = this.ses.sesClient.send(command5);
+          } catch (err) {
+            setImmediate(() => cb(err));
+            return;
+          }
+          sendPromise.then(() => setImmediate(() => cb(null))).catch((err) => setImmediate(() => cb(err)));
+        });
         return promise;
       }
     };
@@ -11221,6 +11956,7 @@ var require_nodemailer = __commonJS({
     var StreamTransport = require_stream_transport();
     var JSONTransport = require_json_transport();
     var SESTransport = require_ses_transport();
+    var errors = require_errors();
     var nmfetch = require_fetch();
     var packageData = require_package();
     var ETHEREAL_API = (process.env.ETHEREAL_API || "https://api.nodemailer.com").replace(/\/+$/, "");
@@ -11229,15 +11965,14 @@ var require_nodemailer = __commonJS({
     var ETHEREAL_CACHE = ["true", "yes", "y", "1"].includes((process.env.ETHEREAL_CACHE || "yes").toString().trim().toLowerCase());
     var testAccount = false;
     module.exports.createTransport = function(transporter, defaults) {
-      let urlConfig;
       let options;
-      let mailer;
       if (
         // provided transporter is a configuration object, not transporter plugin
         typeof transporter === "object" && typeof transporter.send !== "function" || // provided transporter looks like a connection url
         typeof transporter === "string" && /^(smtps?|direct):/i.test(transporter)
       ) {
-        if (urlConfig = typeof transporter === "string" ? transporter : transporter.url) {
+        const urlConfig = typeof transporter === "string" ? transporter : transporter.url;
+        if (urlConfig) {
           options = shared.parseConnectionUrl(urlConfig);
         } else {
           options = transporter;
@@ -11251,13 +11986,19 @@ var require_nodemailer = __commonJS({
         } else if (options.jsonTransport) {
           transporter = new JSONTransport(options);
         } else if (options.SES) {
+          if (options.SES.ses && options.SES.aws) {
+            const error2 = new Error(
+              "Using legacy SES configuration, expecting @aws-sdk/client-sesv2, see https://nodemailer.com/transports/ses/"
+            );
+            error2.code = errors.ECONFIG;
+            throw error2;
+          }
           transporter = new SESTransport(options);
         } else {
           transporter = new SMTPTransport(options);
         }
       }
-      mailer = new Mailer(transporter, options, defaults);
-      return mailer;
+      return new Mailer(transporter, options, defaults);
     };
     module.exports.createTestAccount = function(apiUrl, callback) {
       let promise;
@@ -11275,22 +12016,26 @@ var require_nodemailer = __commonJS({
         return promise;
       }
       apiUrl = apiUrl || ETHEREAL_API;
-      let chunks = [];
+      const chunks = [];
       let chunklen = 0;
-      let requestHeaders = {};
-      let requestBody = {
+      const requestHeaders = {};
+      const requestBody = {
         requestor: packageData.name,
         version: packageData.version
       };
       if (ETHEREAL_API_KEY) {
         requestHeaders.Authorization = "Bearer " + ETHEREAL_API_KEY;
       }
-      let req = nmfetch(apiUrl + "/user", {
+      const fetchOptions = {
         contentType: "application/json",
         method: "POST",
         headers: requestHeaders,
         body: Buffer.from(JSON.stringify(requestBody))
-      });
+      };
+      if (/^https:/i.test(apiUrl)) {
+        fetchOptions.tls = { rejectUnauthorized: true };
+      }
+      const req = nmfetch(apiUrl + "/user", fetchOptions);
       req.on("readable", () => {
         let chunk;
         while ((chunk = req.read()) !== null) {
@@ -11300,16 +12045,12 @@ var require_nodemailer = __commonJS({
       });
       req.once("error", (err) => callback(err));
       req.once("end", () => {
-        let res = Buffer.concat(chunks, chunklen);
+        const res = Buffer.concat(chunks, chunklen);
         let data2;
-        let err;
         try {
           data2 = JSON.parse(res.toString());
         } catch (E) {
-          err = E;
-        }
-        if (err) {
-          return callback(err);
+          return callback(E);
         }
         if (data2.status !== "success" || data2.error) {
           return callback(new Error(data2.error || "Request failed"));
@@ -11324,12 +12065,17 @@ var require_nodemailer = __commonJS({
       if (!info || !info.response) {
         return false;
       }
-      let infoProps = /* @__PURE__ */ new Map();
-      info.response.replace(/\[([^\]]+)\]$/, (m3, props) => {
-        props.replace(/\b([A-Z0-9]+)=([^\s]+)/g, (m4, key, value) => {
-          infoProps.set(key, value);
-        });
-      });
+      const infoProps = /* @__PURE__ */ new Map();
+      const response = info.response.toString();
+      if (response.length > 2 && response.charAt(response.length - 1) === "]") {
+        const open2 = response.indexOf("[", response.lastIndexOf("]", response.length - 2) + 1);
+        if (open2 >= 0 && open2 < response.length - 2) {
+          const props = response.substring(open2 + 1, response.length - 1);
+          props.replace(/\b([A-Z0-9]+)=([^\s]+)/g, (m3, key, value) => {
+            infoProps.set(key, value);
+          });
+        }
+      }
       if (infoProps.has("STATUS") && infoProps.has("MSGID")) {
         return (testAccount.web || ETHEREAL_WEB) + "/message/" + infoProps.get("MSGID");
       }
@@ -74654,7 +75400,11 @@ async function resolveViaGitBlame(octokit, owner, repo, filePath) {
   return email ? [email] : [];
 }
 function isDeliverableEmail(candidate) {
-  return candidate.includes("@") && !candidate.toLowerCase().endsWith("users.noreply.github.com");
+  const trimmed = candidate.trim();
+  if (trimmed !== candidate) return false;
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) return false;
+  if (/[\r\n\t\0]/.test(trimmed)) return false;
+  return !trimmed.toLowerCase().endsWith("users.noreply.github.com");
 }
 async function resolveOwnerEmail(octokit, repoOwner, repoName, filePath, config) {
   for (const strategy of config.ownerResolution.strategy) {

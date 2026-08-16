@@ -118,6 +118,30 @@ describe('resolveOwnerEmail', () => {
     expect(email).toBe('fallback@example.com');
   });
 
+  // Regression tests: git-blame is the one owner-resolution strategy whose candidate is
+  // fully attacker-controlled (an arbitrary, git-unvalidated `git config user.email` string
+  // from the same commit that introduced a leaked secret, not something the repo owner set).
+  // Each of these falls straight through to the fallback address rather than being sent
+  // to nodemailer's `to` field as-is.
+  it.each([
+    ['embedded CR/LF', 'victim@example.com\r\nBcc: attacker@evil.com'],
+    ['comma-separated second address', 'victim@example.com,attacker@evil.com'],
+    ['leading/trailing whitespace', ' victim@example.com '],
+    ['embedded tab', 'victim@example.com\tattacker@evil.com'],
+    ['no TLD', 'victim@localhost'],
+    ['multiple @ signs', 'victim@evil@example.com'],
+    ['empty string', ''],
+  ])('treats a malformed git-blame email (%s) as undeliverable, not sent as-is', async (_desc, malformed) => {
+    const email = await resolveOwnerEmail(
+      fakeOctokit(malformed),
+      'org',
+      'repo',
+      'random/file.txt',
+      baseConfig({ strategy: ['git-blame'] }),
+    );
+    expect(email).toBe('fallback@example.com');
+  });
+
   it('falls back to the configured fallback email when nothing resolves', async () => {
     const email = await resolveOwnerEmail(
       fakeOctokit(undefined),
