@@ -1,5 +1,8 @@
 # Rotation-Aware Secret Scanner
 
+[![CI](https://github.com/anishitagi-droid/secret-rotation-action/actions/workflows/ci.yml/badge.svg)](https://github.com/anishitagi-droid/secret-rotation-action/actions)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
 A GitHub Action that scans pull request diffs for leaked cloud credentials, rotates them via
 the provider's own IAM API where that's possible, opens a remediation PR, and emails the
 credential's owner — instead of stopping at "found a key."
@@ -165,3 +168,7 @@ rotation was attempted.
 None of this exercises real cloud credentials or a live GitHub API — that would need an
 end-to-end run against sandbox AWS/GCP/Azure accounts and a real PR, which is out of scope for
 this repo's automated test suite.
+
+## License
+
+MIT — see [LICENSE](LICENSE).

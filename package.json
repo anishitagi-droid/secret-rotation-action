@@ -4,6 +4,7 @@
   "description": "GitHub Action: detects leaked cloud credentials in PR diffs, rotates them via provider IAM APIs where supported, opens a remediation PR, and emails the credential owner.",
   "type": "module",
   "private": true,
+  "license": "MIT",
   "main": "dist/index.js",
   "scripts": {
     "build": "tsc --noEmit -p tsconfig.json && node esbuild.config.mjs",
